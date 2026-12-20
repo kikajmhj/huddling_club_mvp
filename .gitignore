@@ -1,0 +1,46 @@
+# 비밀 값 (API 키, 비밀번호)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# 설치된 패키지
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# 빌드 결과와 캐시
+dist/
+build/
+out/
+.next/
+.vite/
+.cache/
+.vercel/
+coverage/
+*.tsbuildinfo
+
+# 로그와 임시 파일
+*.log
+*.tmp
+*.bak
+
+# 로컬 데이터베이스
+*.sqlite
+*.sqlite3
+*.db
+
+# 운영체제
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 편집기와 개인 설정
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+.claude/settings.local.json
