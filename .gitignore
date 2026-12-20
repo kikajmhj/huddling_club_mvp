@@ -47,3 +47,6 @@ desktop.ini
 
 # 개인 학습 자료 (study 폴더와 그 아래 전부)
 /study/
+
+# Next.js가 자동으로 만드는 타입 파일
+next-env.d.ts
