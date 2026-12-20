@@ -2,19 +2,33 @@ import "server-only";
 import { withUser } from "./db";
 import type { LinkUrl } from "./link-url";
 
+export type LinkStatus = "processing" | "done" | "failed";
+
 export type SavedLink = {
   id: string;
   url: string;
   title: string;
+  status: LinkStatus;
   lastSavedAt: Date;
 };
 
-// 마지막으로 담은 것부터 보여 준다.
+// 본문을 읽은 결과. title이 null이면 지금 제목(주소)을 그대로 둔다.
+export type ReadResult =
+  | { status: "done"; title: string | null; body: string }
+  | { status: "failed"; title: string | null; body: null };
+
+// 마지막으로 담은 것부터 보여 준다. 본문은 화면에 보내지 않으므로 읽지 않는다.
+// 읽다가 서버가 멈추면 '처리 중'으로 남는다. 5분이 넘으면 실패로 본다.
 export async function listLinks(userId: string): Promise<SavedLink[]> {
   return withUser(
     userId,
     (sql) => sql<SavedLink[]>`
-      select id, url, title, last_saved_at as "lastSavedAt"
+      select id, url, title, last_saved_at as "lastSavedAt",
+        case
+          when status = 'processing' and first_saved_at < now() - interval '5 minutes'
+          then 'failed'
+          else status
+        end as status
       from links
       where user_id = ${userId}
       order by last_saved_at desc
@@ -22,11 +36,12 @@ export async function listLinks(userId: string): Promise<SavedLink[]> {
   );
 }
 
-// 붙여 넣은 링크를 담는다. 이미 담은 링크면 마지막으로 담은 때만 바꾼다.
+// 붙여 넣은 링크를 담고 새 링크의 번호를 돌려준다.
+// 이미 담은 링크면 마지막으로 담은 때만 바꾸고 null을 돌려준다.
 export async function savePastedLink(
   userId: string,
   { url, key }: LinkUrl,
-): Promise<"saved" | "already_saved"> {
+): Promise<string | null> {
   return withUser(userId, async (sql) => {
     // 제목은 아직 모르므로 주소를 넣어 둔다.
     const [created] = await sql<{ id: string }[]>`
@@ -40,13 +55,28 @@ export async function savePastedLink(
         update links set last_saved_at = now()
         where user_id = ${userId} and url_key = ${key}
       `;
-      return "already_saved";
+      return null;
     }
 
     await sql`
       insert into events (user_id, type, link_id, source)
       values (${userId}, 'save', ${created.id}, 'paste')
     `;
-    return "saved";
+    return created.id;
   });
+}
+
+export async function saveReadResult(
+  userId: string,
+  linkId: string,
+  { status, title, body }: ReadResult,
+): Promise<void> {
+  await withUser(
+    userId,
+    (sql) => sql`
+      update links
+      set status = ${status}, body = ${body}, title = coalesce(${title}, title)
+      where id = ${linkId} and user_id = ${userId}
+    `,
+  );
 }

@@ -2,9 +2,11 @@
 
 import { refresh } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
+import { after } from "next/server";
 import { requireConsentedUser } from "@/lib/auth";
 import { parseLinkUrl } from "@/lib/link-url";
 import { savePastedLink } from "@/lib/links";
+import { readLink } from "@/lib/read-link";
 
 export type AddLinkState = {
   status: "idle" | "saved" | "already_saved" | "invalid" | "failed";
@@ -24,7 +26,11 @@ export async function addLink(
     const user = await requireConsentedUser();
     const link = parseLinkUrl(input);
     if (!link) return { status: "invalid", input };
-    status = await savePastedLink(user.id, link);
+
+    const newLinkId = await savePastedLink(user.id, link);
+    status = newLinkId ? "saved" : "already_saved";
+    // 저장을 먼저 끝내고 화면에 답한 뒤에 본문을 읽는다.
+    if (newLinkId) after(() => readLink(user.id, newLinkId, link.url));
   } catch (cause) {
     // 로그인하지 않았거나 동의하지 않은 사람을 다른 화면으로 보내는 것은 오류가 아니다.
     unstable_rethrow(cause);
