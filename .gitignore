@@ -44,3 +44,6 @@ desktop.ini
 !.vscode/settings.json
 .idea/
 .claude/settings.local.json
+
+# 개인 학습 자료 (study 폴더와 그 아래 전부)
+/study/
