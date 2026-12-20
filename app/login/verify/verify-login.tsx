@@ -3,11 +3,17 @@
 import { useEffect, useRef, useState } from "react";
 import { verifyLogin, type VerifyResult } from "./actions";
 
-type FailureReason = Exclude<VerifyResult, "ok">;
+export type FailureReason =
+  | Exclude<VerifyResult, "ok">
+  | "discord_cancelled"
+  | "discord_failed";
 
 const FAILURE_MESSAGES: Record<FailureReason, string> = {
   expired: "만료되었거나 이미 쓴 링크예요.",
   failed: "로그인을 마치지 못했어요. 잠시 뒤에 다시 시도해 주세요.",
+  discord_cancelled: "Discord 로그인을 취소했어요.",
+  discord_failed:
+    "Discord로 로그인하지 못했어요. Discord 계정의 이메일이 인증되어 있는지 확인하고 다시 시도해 주세요.",
 };
 
 export function VerifyLogin({ code }: { code: string }) {
@@ -43,7 +49,7 @@ export function VerifyFailed({ reason }: { reason: FailureReason }) {
         <p>로그인 링크를 요청한 브라우저에서 메일을 열었는지도 확인해 주세요.</p>
       )}
       <a href="/login" className="inline-block border border-gray-900 px-4 py-2">
-        다시 받기
+        {reason === "expired" ? "다시 받기" : "로그인 화면으로"}
       </a>
     </div>
   );
