@@ -1,0 +1,20 @@
+{
+  "name": "huddling-club-ai-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "start": "node src/server.ts",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "openai": "7.80.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "typescript": "^5"
+  }
+}

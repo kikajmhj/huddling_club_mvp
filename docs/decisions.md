@@ -7,7 +7,7 @@
 - 상태: **제안**(아직 정하지 않음) / **확정**(메이커가 정함)
 - **[가정]**: 근거 없이 세운 숫자나 내용
 - 흐름 번호는 PRD 3장의 핵심 흐름을 따른다. 흐름 1은 링크 담기(붙여 넣기, 방문 기록에서 고르기), 흐름 2는 목록 좁히기, 흐름 3은 열어 쓰기다.
-- 만드는 데 쓸 도구와 구조는 D15~D19에 적었다. AI 제품은 S7에서 시험한 뒤 정한다(D19).
+- 만드는 데 쓸 도구와 구조는 D15~D19에 적었다. AI 제품은 GPT-6 Luna로 정했다(D19).
 
 ## 한눈에 보기
 
@@ -33,7 +33,7 @@
 | D16 | 로그인 메일을 보내는 방법 | 개발 중에는 Supabase 기본 메일, 베타 전에 Resend 연결 | **확정** |
 | D17 | 만드는 도구와 배포할 곳 | Next.js로 만들어 Vercel에 배포 | **확정** |
 | D18 | 서버 구조와 보안 원칙 | DB는 Vercel 서버만 다루고, AI 호출은 Railway의 작은 서버에 맡긴다 | **확정** |
-| D19 | AI 제품을 고르는 방법 | 링크 20개로 두 제품을 시험해 덜 틀리는 쪽 | **확정** |
+| D19 | 주제를 붙이는 AI | OpenAI의 GPT-6 Luna | **확정** |
 
 ## A. 범위와 화면
 
@@ -332,11 +332,12 @@ flowchart LR
 - **나중에 할 것:** 본문을 읽는 데 실제 브라우저가 필요하거나, 한 작업이 5분을 넘거나, 유료 요금제를 팔기 시작하면 원본 설계를 다시 검토한다.
 - **출처:** architecture_SRS_v1.7.md. [Supabase Data API 끄기](https://supabase.com/docs/guides/api/securing-your-api), [Supabase DB 연결](https://supabase.com/docs/guides/database/connecting-to-postgres), [Vercel Secret 변수](https://vercel.com/docs/environment-variables/sensitive-environment-variables), [Railway 변수](https://docs.railway.com/variables), [Railway 지역](https://docs.railway.com/reference/deployment-regions), [Vercel 함수 한도](https://vercel.com/docs/functions/limitations)
 
-### D19. AI 제품을 고르는 방법 (확정, 2026-12-20)
+### D19. 주제를 붙이는 AI (확정, 2026-12-20)
 
 - **질문:** 주제를 붙이는 AI는 어떤 제품으로 할까?
-- **확정 내용:** S7에서 준비한 링크 20개로 Claude Haiku 5.5와 GPT-6 Luna를 시험해, 주제를 덜 틀리는 쪽을 쓴다. 나중에 바꿀 수 있게 AI를 부르는 부분을 따로 둔다.
-- **이유:** 두 제품은 값이 같고, 둘 다 API로 보낸 글을 기본으로 학습에 쓰지 않는다. 그래서 한국어 글의 주제를 얼마나 잘 붙이는지로 고른다.
+- **확정 내용:** OpenAI의 GPT-6 Luna를 쓴다. 나중에 바꿀 수 있게 AI를 부르는 부분을 따로 둔다.
+- **처음 결정과 달라진 점:** 처음에는 링크 20개로 Claude Haiku 5.5와 GPT-6 Luna를 시험해 덜 틀리는 쪽을 쓰기로 했다. 메이커가 비교하지 않고 OpenAI로 정했다(2026-12-20).
+- **이유:** 두 제품은 값이 같고, 둘 다 API로 보낸 글을 기본으로 학습에 쓰지 않는다. GPT-6 Luna로 공개된 글 7개를 시험했더니 엑셀 글 2개와 찌개 글 2개를 각각 같은 주제로 묶었다.
 - **비용:** 링크 하나에 약 $0.0003, 20명이 매일 50개씩 담으면 한 달에 약 $8이다. 한 번에 2,500토큰을 보낸다고 봤다 **[가정]**.
 - **쓰지 않는 것:** Gemini 무료 요금제. 보낸 글이 제품 개선에 쓰이고 사람이 읽을 수도 있어 D7의 이유와 맞지 않는다.
 - **영향받는 흐름:** 흐름 1, 흐름 2

@@ -2,19 +2,28 @@ import "server-only";
 import { saveReadResult, type ReadResult } from "./links";
 import { extractPage, LOGIN_TEXT_MAX_LENGTH } from "./page-text";
 import { fetchPublicPage } from "./public-fetch";
+import { sortLink } from "./sort-link";
 
 // /blog-intro나 /design-inspiration처럼 글자만 겹치는 주소는 빼고 찾는다.
 const LOGIN_ADDRESS =
   /(?<!b)login|(?<![a-z])signin(?!g)|(?<![a-z])(log|sign)[-_]in(?![a-z])|\bsso\b|oauth|authorize\b/i;
 
-// 담은 주소를 한 번 읽어 제목과 본문 글자를 저장한다. 실패해도 링크는 그대로 남는다.
+// 담은 주소를 한 번 읽어 제목과 본문 글자를 저장하고, 본문이 있으면 주제를 나눈다.
+// 실패해도 링크는 그대로 남는다.
 export async function readLink(
   userId: string,
   linkId: string,
   address: string,
 ): Promise<void> {
   try {
-    await saveReadResult(userId, linkId, await readPage(address));
+    const result = await readPage(address);
+    await saveReadResult(userId, linkId, result);
+    if (result.status === "failed") return;
+    await sortLink(userId, linkId, {
+      title: result.title ?? "",
+      site: new URL(address).hostname,
+      text: result.body,
+    });
   } catch (cause) {
     console.error("읽은 결과를 저장하지 못함:", errorCode(cause));
   }

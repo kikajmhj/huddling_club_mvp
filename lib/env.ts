@@ -28,6 +28,14 @@ export function getDatabaseUrl(): string {
   return required("DATABASE_URL", process.env.DATABASE_URL);
 }
 
+// Railway에 있는 AI 서버의 주소와, 우리 서버인지 확인하는 비밀 키
+export function getAiServerConfig() {
+  return {
+    url: required("AI_SERVER_URL", process.env.AI_SERVER_URL),
+    secret: required("AI_SERVER_SECRET", process.env.AI_SERVER_SECRET),
+  };
+}
+
 // 메일 링크나 Discord에서 로그인하고 돌아올 주소. 요청에 담긴 주소는 바꿔 보낼 수 있으므로 쓰지 않는다.
 export function getSiteUrl(): string {
   const productionHost = process.env.VERCEL_PROJECT_PRODUCTION_URL;

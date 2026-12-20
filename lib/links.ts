@@ -9,6 +9,9 @@ export type SavedLink = {
   url: string;
   title: string;
   status: LinkStatus;
+  // 주제가 없으면 null. isSorting이 true면 아직 나누는 중이고, false면 '미분류'다.
+  topic: string | null;
+  isSorting: boolean;
   lastSavedAt: Date;
 };
 
@@ -18,19 +21,23 @@ export type ReadResult =
   | { status: "failed"; title: string | null; body: null };
 
 // 마지막으로 담은 것부터 보여 준다. 본문은 화면에 보내지 않으므로 읽지 않는다.
-// 읽다가 서버가 멈추면 '처리 중'으로 남는다. 5분이 넘으면 실패로 본다.
+// 읽거나 나누다가 서버가 멈추면 '처리 중'이나 '나누는 중'으로 남는다.
+// 5분이 넘으면 읽기는 실패로, 주제는 '미분류'로 본다.
 export async function listLinks(userId: string): Promise<SavedLink[]> {
   return withUser(
     userId,
     (sql) => sql<SavedLink[]>`
-      select id, url, title, last_saved_at as "lastSavedAt",
+      select links.id, url, title, last_saved_at as "lastSavedAt",
         case
           when status = 'processing' and first_saved_at < now() - interval '5 minutes'
           then 'failed'
           else status
-        end as status
-      from links
-      where user_id = ${userId}
+        end as status,
+        topics.name as topic,
+        topic_set_by is null and status <> 'failed'
+          and first_saved_at >= now() - interval '5 minutes' as "isSorting"
+      from links left join topics on topics.id = links.topic_id
+      where links.user_id = ${userId}
       order by last_saved_at desc
     `,
   );
