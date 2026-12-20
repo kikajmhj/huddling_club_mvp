@@ -1,0 +1,40 @@
+"use server";
+
+import { refresh } from "next/cache";
+import { unstable_rethrow } from "next/navigation";
+import { requireConsentedUser } from "@/lib/auth";
+import { parseLinkUrl } from "@/lib/link-url";
+import { savePastedLink } from "@/lib/links";
+
+export type AddLinkState = {
+  status: "idle" | "saved" | "already_saved" | "invalid" | "failed";
+  // 담지 못했을 때 칸에 다시 채울 글자
+  input: string;
+};
+
+export async function addLink(
+  _previous: AddLinkState,
+  formData: FormData,
+): Promise<AddLinkState> {
+  const value = formData.get("url");
+  const input = typeof value === "string" ? value : "";
+
+  let status: AddLinkState["status"];
+  try {
+    const user = await requireConsentedUser();
+    const link = parseLinkUrl(input);
+    if (!link) return { status: "invalid", input };
+    status = await savePastedLink(user.id, link);
+  } catch (cause) {
+    // 로그인하지 않았거나 동의하지 않은 사람을 다른 화면으로 보내는 것은 오류가 아니다.
+    unstable_rethrow(cause);
+    // DB 오류 내용에는 접속 정보나 담은 주소가 섞일 수 있어 오류 번호만 남긴다.
+    const errorCode =
+      cause instanceof Error && "code" in cause ? cause.code : "알 수 없음";
+    console.error("링크를 저장하지 못함:", errorCode);
+    return { status: "failed", input };
+  }
+
+  refresh();
+  return { status, input: "" };
+}
