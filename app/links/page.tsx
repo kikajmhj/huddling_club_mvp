@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { requireUser } from "@/lib/auth";
+import { requireConsentedUser } from "@/lib/auth";
 
 export default async function LinksPage() {
-  await requireUser();
+  await requireConsentedUser();
 
   return (
     <main className="space-y-4">
