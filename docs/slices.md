@@ -237,7 +237,7 @@
     - Variables: `AI_SERVER_SECRET`, `OPENAI_API_KEY`. 배포한 뒤 Seal로 잠근다.
     - AI 멈추기: Deployments 탭에서 배포의 점 세 개 메뉴 → Remove. 다시 켜기: `Ctrl+K` → Deploy Latest Commit. 껐다 켜도 변수는 남았다.
     - Railway 주소는 공개 저장소에 적지 않는다. 비밀 값은 아니지만 알릴 필요도 없다.
-  - **남은 것:** OpenAI에 월 사용 한도를 걸었는지 확인한다(위 '정한 값').
+  - **잠금과 한도:** Railway의 두 변수를 Seal로 잠갔고, OpenAI에 월 사용 한도를 걸었다(2026-12-21, 메이커 확인).
   - **달라진 점:** 두 AI를 링크 20개로 비교하는 완료 조건을 뺐다. 메이커가 비교하지 않고 OpenAI로 정했다(D19, 2026-12-20).
 
 ### S8. 잘못 붙은 주제를 바꾼다 (나중)
