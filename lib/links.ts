@@ -125,6 +125,23 @@ export async function recordSearchStart(userId: string): Promise<void> {
   );
 }
 
+// 목록에서 링크를 연 것을 남긴다(D14). 본인 링크일 때만 한 줄을 넣는다.
+// 남의 링크나 없는 링크의 번호면 아무것도 남기지 않는다. 링크가 있는지는 알려 주지 않는다.
+export async function recordLinkOpen(
+  userId: string,
+  linkId: string,
+): Promise<void> {
+  await withUser(
+    userId,
+    (sql) => sql`
+      insert into events (user_id, type, link_id)
+      select ${userId}, 'open', links.id
+      from links
+      where links.id = ${linkId} and links.user_id = ${userId}
+    `,
+  );
+}
+
 // 붙여 넣은 링크를 담고 새 링크의 번호를 돌려준다.
 // 이미 담은 링크면 마지막으로 담은 때만 바꾸고 null을 돌려준다.
 export async function savePastedLink(

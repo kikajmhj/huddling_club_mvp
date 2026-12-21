@@ -3,10 +3,14 @@
 import { refresh } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import { after } from "next/server";
-import { requireConsentedUser } from "@/lib/auth";
+import { findUser, requireConsentedUser } from "@/lib/auth";
 import { parseLinkUrl } from "@/lib/link-url";
-import { recordSearchStart, savePastedLink } from "@/lib/links";
+import { recordLinkOpen, recordSearchStart, savePastedLink } from "@/lib/links";
 import { readLink } from "@/lib/read-link";
+import { hasAiConsent } from "@/lib/users";
+
+// 링크 번호 모양. 이 모양이 아니면 DB에 묻지 않는다.
+const LINK_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type AddLinkState = {
   status: "idle" | "saved" | "already_saved" | "invalid" | "failed";
@@ -58,5 +62,24 @@ export async function markSearchStart(): Promise<void> {
     const errorCode =
       cause instanceof Error && "code" in cause ? cause.code : "알 수 없음";
     console.error("찾기 시작을 기록하지 못함:", errorCode);
+  }
+}
+
+// 목록에서 링크 제목을 누른 순간 '열기'를 남긴다(D14). 본인 링크일 때만 남는다.
+// 페이지는 브라우저가 링크로 직접 여므로, 여기서 실패해도 페이지는 열린다.
+// '내 자료' 화면이 그대로 남아야 하므로, 로그인이 끝났거나 동의하지 않았으면
+// 다른 화면으로 보내지 않고 기록만 건너뛴다.
+export async function markLinkOpened(linkId: string): Promise<void> {
+  // 서버 동작은 누구나 아무 값으로나 부를 수 있으므로 받은 값을 다시 확인한다.
+  if (typeof linkId !== "string" || !LINK_ID.test(linkId)) return;
+  try {
+    const user = await findUser();
+    if (!user || !(await hasAiConsent(user.id))) return;
+    await recordLinkOpen(user.id, linkId);
+  } catch (cause) {
+    unstable_rethrow(cause);
+    const errorCode =
+      cause instanceof Error && "code" in cause ? cause.code : "알 수 없음";
+    console.error("링크 열기를 기록하지 못함:", errorCode);
   }
 }

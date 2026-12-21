@@ -8,7 +8,7 @@ import {
   type SearchRequest,
   type SearchResponse,
 } from "@/lib/search";
-import { markSearchStart } from "./actions";
+import { markLinkOpened, markSearchStart } from "./actions";
 import { AddLinkForm } from "./add-link-form";
 
 // 글자를 쓰다가 이만큼 멈추면 찾는다.
@@ -216,9 +216,30 @@ export function LinkBrowser({
 }
 
 function LinkItem({ link }: { link: LinkView }) {
+  // '열기'를 남긴다. 기다리지 않고, 기록하지 못해도 페이지는 브라우저가 그대로 연다.
+  function markOpened() {
+    markLinkOpened(link.id).catch(() => {});
+  }
+
   return (
     <li className="break-words py-3">
-      <p>{link.title}</p>
+      <p>
+        {/* 새 탭에서 원래 페이지를 열고, '내 자료' 화면은 그대로 남긴다.
+            noreferrer: 열린 페이지가 이 화면에서 왔다는 것을 알 수 없게 한다. */}
+        <a
+          href={link.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={markOpened}
+          // 가운데 버튼으로 눌러 새 탭에서 연 것도 남긴다.
+          onAuxClick={(event) => {
+            if (event.button === 1) markOpened();
+          }}
+          className="text-blue-800 underline"
+        >
+          {link.title}
+        </a>
+      </p>
       <p className="text-sm">주제: {link.topicLabel}</p>
       {/* 원래 주소. 길면 한 줄로 줄이고, 누르면 전체가 골라져 바로 복사할 수 있다. */}
       <p

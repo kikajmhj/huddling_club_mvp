@@ -7,6 +7,8 @@ import { type LinkStatus, type SavedLink, UNSORTED } from "./links";
 export type LinkView = {
   id: string;
   title: string;
+  // 제목을 누르면 여는 원래 주소. DB가 http:// 또는 https://로 시작하는 주소만 받는다.
+  url: string;
   // 원래 주소를 읽기 쉽게 바꾼 것
   address: string;
   topicLabel: string;
@@ -43,6 +45,7 @@ export function toLinkView(link: SavedLink): LinkView {
   return {
     id: link.id,
     title: link.title,
+    url: link.url,
     address: displayUrl(link.url),
     topicLabel: topicLabel(link),
     statusLabel: STATUS_LABELS[link.status],
