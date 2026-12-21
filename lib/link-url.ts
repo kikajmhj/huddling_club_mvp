@@ -15,6 +15,9 @@ const TRACKING_NAMES = new Set([
   "mc_eid",
 ]);
 
+// 보이지 않거나 글의 방향을 바꾸는 글자. 이런 글자가 풀려 나오면 주소가 실제와 다르게 보일 수 있다.
+const HIDDEN_CHARS = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+
 export type LinkUrl = {
   url: string;
   // 같은 링크인지 비교할 때만 쓰는 주소
@@ -32,6 +35,20 @@ export function parseLinkUrl(input: string): LinkUrl | null {
   if (url.href.length > URL_MAX_LENGTH) return null;
 
   return { url: url.href, key: toKey(url) };
+}
+
+// 저장한 주소를 사람이 읽기 쉽게 바꾼다. 한글처럼 %로 바뀌어 저장된 글자를 되돌린다.
+// 복사해서 브라우저에 붙여 넣으면 같은 페이지가 열려야 하므로, 되돌리면 뜻이 바뀌는 글자
+// (/, ?, #, & 같은 기호와 % 자체)는 그대로 둔다. 숨은 글자가 나오면 저장한 주소를 그대로 보여 준다.
+export function displayUrl(href: string): string {
+  try {
+    // decodeURI는 기호는 되돌리지 않지만 %25는 %로 되돌리므로, 한 번 더 감싸서 %25로 남긴다.
+    const text = decodeURI(href.replace(/%25/gi, "%2525"));
+    return HIDDEN_CHARS.test(text) ? href : text;
+  } catch {
+    // 잘못된 % 표기가 있으면 되돌리지 않는다.
+    return href;
+  }
 }
 
 function toKey(url: URL): string {

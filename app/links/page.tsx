@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { requireConsentedUser } from "@/lib/auth";
+import { displayUrl } from "@/lib/link-url";
 import { listLinks, type LinkStatus, type SavedLink } from "@/lib/links";
 import { AddLinkForm } from "./add-link-form";
 import { RefreshWhileReading } from "./refresh-while-reading";
@@ -52,8 +53,14 @@ export default async function LinksPage() {
               <li key={link.id} className="break-words py-3">
                 <p>{link.title}</p>
                 <p className="text-sm">주제: {topicLabel(link)}</p>
+                {/* 원래 주소. 길면 한 줄로 줄이고, 누르면 전체가 골라져 바로 복사할 수 있다. */}
+                <p
+                  className="truncate text-sm text-gray-600 select-all"
+                  title={displayUrl(link.url)}
+                >
+                  {displayUrl(link.url)}
+                </p>
                 <p className="text-sm text-gray-600">
-                  {new URL(link.url).hostname} ·{" "}
                   {DATE_FORMAT.format(link.lastSavedAt)} ·{" "}
                   {STATUS_LABELS[link.status]}
                 </p>
