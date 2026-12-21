@@ -1,7 +1,7 @@
 "use client";
 
 import { unstable_rethrow } from "next/navigation";
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
 import { addLink, type AddLinkState } from "./actions";
 
 const INITIAL_STATE: AddLinkState = { status: "idle", input: "" };
@@ -31,11 +31,20 @@ async function submitLink(
   }
 }
 
-export function AddLinkForm() {
+// onSaved: 담았거나 이미 담은 링크를 맨 위로 올렸을 때 부른다.
+// '내 자료' 화면은 이때 찾기를 풀어, 방금 담은 링크가 맨 위에 보이게 한다.
+export function AddLinkForm({ onSaved }: { onSaved?: () => void }) {
   const [state, formAction, isPending] = useActionState(
     submitLink,
     INITIAL_STATE,
   );
+
+  // 담을 때마다 state가 새로 만들어지므로, 같은 결과가 두 번 나와도 매번 알린다.
+  useEffect(() => {
+    if (state.status === "saved" || state.status === "already_saved") {
+      onSaved?.();
+    }
+  }, [state, onSaved]);
 
   // 담는 중에는 앞서 담은 결과를 감춘다.
   const doneMessage = isPending ? undefined : DONE_MESSAGES[state.status];

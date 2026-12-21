@@ -1,0 +1,81 @@
+import "server-only";
+import { displayUrl } from "./link-url";
+import { type LinkStatus, type SavedLink, UNSORTED } from "./links";
+
+// 화면에 보내는 링크 한 줄. 첫 화면과 찾기 결과가 같은 모양을 쓴다.
+// 본문과 사용자 번호는 넣지 않는다.
+export type LinkView = {
+  id: string;
+  title: string;
+  // 원래 주소를 읽기 쉽게 바꾼 것
+  address: string;
+  topicLabel: string;
+  statusLabel: string;
+  savedOn: string;
+};
+
+// 목록 위의 주제 하나. key는 주제 번호, '미분류'는 UNSORTED, '나누는 중'은 SORTING_KEY다.
+export type TopicCount = {
+  key: string;
+  label: string;
+  count: number;
+  // '나누는 중'은 잠깐 지나가는 상태라 눌러서 좁히지 않는다.
+  canPick: boolean;
+};
+
+const STATUS_LABELS: Record<LinkStatus, string> = {
+  processing: "처리 중",
+  done: "완료",
+  failed: "본문 못 읽음",
+};
+
+const SORTING = "나누는 중";
+const SORTING_KEY = "sorting";
+const UNSORTED_LABEL = "미분류";
+
+// 서버가 어디에 있든 날짜는 한국 시간으로 보여 준다.
+const DATE_FORMAT = new Intl.DateTimeFormat("ko-KR", {
+  dateStyle: "long",
+  timeZone: "Asia/Seoul",
+});
+
+export function toLinkView(link: SavedLink): LinkView {
+  return {
+    id: link.id,
+    title: link.title,
+    address: displayUrl(link.url),
+    topicLabel: topicLabel(link),
+    statusLabel: STATUS_LABELS[link.status],
+    savedOn: DATE_FORMAT.format(link.lastSavedAt),
+  };
+}
+
+function topicLabel({ topic, isSorting }: SavedLink): string {
+  return topic ?? (isSorting ? SORTING : UNSORTED_LABEL);
+}
+
+// 링크가 많은 주제부터 센다. '나누는 중'과 '미분류'는 주제가 아니므로 맨 뒤에 둔다.
+export function countTopics(links: SavedLink[]): TopicCount[] {
+  const counts = new Map<string, TopicCount>();
+  for (const link of links) {
+    const key = link.topicId ?? (link.isSorting ? SORTING_KEY : UNSORTED);
+    const found = counts.get(key);
+    if (found) {
+      found.count += 1;
+    } else {
+      counts.set(key, {
+        key,
+        label: topicLabel(link),
+        count: 1,
+        canPick: key !== SORTING_KEY,
+      });
+    }
+  }
+  const order = (key: string) => [SORTING_KEY, UNSORTED].indexOf(key);
+  return [...counts.values()].sort(
+    (a, b) =>
+      order(a.key) - order(b.key) ||
+      b.count - a.count ||
+      a.label.localeCompare(b.label, "ko"),
+  );
+}
