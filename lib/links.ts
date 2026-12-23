@@ -1,7 +1,11 @@
 import "server-only";
+import type postgres from "postgres";
 import { withUser } from "./db";
 import type { LinkUrl } from "./link-url";
 import { UNSORTED_TOPIC } from "./search";
+
+// 한 사람이 하루(한국 시간)에 새로 담을 수 있는 링크 수(D5). 붙여 넣은 것과 가져온 것을 합쳐 센다.
+export const DAILY_SAVE_LIMIT = 50;
 
 export type LinkStatus = "processing" | "done" | "failed";
 
@@ -142,13 +146,29 @@ export async function recordLinkOpen(
   );
 }
 
-// 붙여 넣은 링크를 담고 새 링크의 번호를 돌려준다.
-// 이미 담은 링크면 마지막으로 담은 때만 바꾸고 null을 돌려준다.
+export type PasteResult =
+  | { status: "saved"; linkId: string }
+  | { status: "already_saved" }
+  // 새 링크인데 오늘 한도에 닿아 담지 않았다(S5).
+  | { status: "limit" };
+
+// 붙여 넣은 링크를 담는다.
+// 이미 담은 링크면 마지막으로 담은 때만 바꿔 맨 위로 올린다. 새로 담는 것이 아니므로 하루 한도와 상관없다.
+// 새 링크는 오늘 한도 안에서만 담는다.
 export async function savePastedLink(
   userId: string,
   { url, key }: LinkUrl,
-): Promise<string | null> {
+): Promise<PasteResult> {
   return withUser(userId, async (sql) => {
+    const savedToday = await lockAndCountToday(sql, userId);
+
+    const moved = await sql`
+      update links set last_saved_at = now()
+      where user_id = ${userId} and url_key = ${key}
+    `;
+    if (moved.count > 0) return { status: "already_saved" };
+    if (savedToday >= DAILY_SAVE_LIMIT) return { status: "limit" };
+
     // 제목은 아직 모르므로 주소를 넣어 둔다.
     const [created] = await sql<{ id: string }[]>`
       insert into links (user_id, url, url_key, title, source)
@@ -156,20 +176,128 @@ export async function savePastedLink(
       on conflict (user_id, url_key) do nothing
       returning id
     `;
-    if (!created) {
-      await sql`
-        update links set last_saved_at = now()
-        where user_id = ${userId} and url_key = ${key}
-      `;
-      return null;
-    }
+    if (!created) return { status: "already_saved" };
 
     await sql`
       insert into events (user_id, type, link_id, source)
       values (${userId}, 'save', ${created.id}, 'paste')
     `;
-    return created.id;
+    return { status: "saved", linkId: created.id };
   });
+}
+
+// 방문 기록에서 고른 링크 하나. title은 방문 기록 파일에 있던 제목이다.
+export type ImportLink = LinkUrl & { title: string };
+
+export type ImportResult =
+  | {
+      status: "saved";
+      // 새로 담은 링크. 담은 뒤에 본문을 읽는다.
+      created: { id: string; url: string }[];
+      // 이미 담은 링크라 맨 위로만 올린 수
+      alreadySaved: number;
+    }
+  // 새 링크가 오늘 남은 개수보다 많아 하나도 담지 않았다(S5).
+  | { status: "over_limit"; remaining: number };
+
+// 방문 기록에서 고른 링크를 한 번에 담는다(S4). 담은 방법은 '가져오기'다.
+// 이미 담은 링크는 마지막으로 담은 때만 바꾼다(S3과 같은 규칙).
+// 새 링크가 오늘 남은 개수보다 많으면 하나도 담지 않는다. 일부만 담으면 어느 것이 빠졌는지 알기 어렵다.
+// links에는 같은 비교용 주소가 두 번 들어 있지 않아야 한다.
+export async function saveImportedLinks(
+  userId: string,
+  links: ImportLink[],
+): Promise<ImportResult> {
+  return withUser(userId, async (sql) => {
+    const savedToday = await lockAndCountToday(sql, userId);
+
+    const keys = links.map((link) => link.key);
+    const found = await sql<{ urlKey: string }[]>`
+      select url_key as "urlKey" from links
+      where user_id = ${userId} and url_key in ${sql(keys)}
+    `;
+    const savedKeys = found.map((row) => row.urlKey);
+    const fresh = links.filter((link) => !savedKeys.includes(link.key));
+
+    const remaining = Math.max(0, DAILY_SAVE_LIMIT - savedToday);
+    if (fresh.length > remaining) return { status: "over_limit", remaining };
+
+    if (savedKeys.length > 0) {
+      await sql`
+        update links set last_saved_at = now()
+        where user_id = ${userId} and url_key in ${sql(savedKeys)}
+      `;
+    }
+    if (fresh.length === 0) {
+      return { status: "saved", created: [], alreadySaved: savedKeys.length };
+    }
+
+    const rows = fresh.map((link) => ({
+      user_id: userId,
+      url: link.url,
+      url_key: link.key,
+      title: link.title,
+      source: "import",
+    }));
+    const created = await sql<{ id: string; url: string }[]>`
+      insert into links ${sql(rows, "user_id", "url", "url_key", "title", "source")}
+      returning id, url
+    `;
+    const saves = created.map((link) => ({
+      user_id: userId,
+      type: "save",
+      link_id: link.id,
+      source: "import",
+    }));
+    await sql`
+      insert into events ${sql(saves, "user_id", "type", "link_id", "source")}
+    `;
+    return {
+      status: "saved",
+      created: [...created],
+      alreadySaved: savedKeys.length,
+    };
+  });
+}
+
+// 방문 기록 목록에 '담음'을 붙이고 오늘 담은 개수를 보여 주는 데 쓴다(S5).
+// 비교용 주소만 돌려준다. '담음' 비교는 브라우저 안에서 한다.
+export async function getImportContext(
+  userId: string,
+): Promise<{ savedKeys: string[]; savedToday: number }> {
+  return withUser(userId, async (sql) => {
+    const rows = await sql<{ urlKey: string }[]>`
+      select url_key as "urlKey" from links where user_id = ${userId}
+    `;
+    return {
+      savedKeys: rows.map((row) => row.urlKey),
+      savedToday: await countSavedToday(sql, userId),
+    };
+  });
+}
+
+// 오늘(한국 시간 자정부터) 새로 담은 개수. 새로 담을 때만 남는 '저장' 기록으로 센다.
+async function countSavedToday(
+  sql: postgres.TransactionSql,
+  userId: string,
+): Promise<number> {
+  const [{ count }] = await sql<{ count: number }[]>`
+    select count(*)::int as count from events
+    where user_id = ${userId} and type = 'save'
+      and created_at >= date_trunc('day', now() at time zone 'Asia/Seoul') at time zone 'Asia/Seoul'
+  `;
+  return count;
+}
+
+// 같은 사람의 저장은 한 번에 하나씩 하도록 잠근 뒤에 오늘 담은 개수를 센다.
+// 잠금은 이 저장이 끝날 때(transaction이 끝날 때) 풀린다.
+// 그래서 여러 탭에서 동시에 담아도 하루 한도를 넘지 않는다.
+async function lockAndCountToday(
+  sql: postgres.TransactionSql,
+  userId: string,
+): Promise<number> {
+  await sql`select pg_advisory_xact_lock(hashtextextended(${"daily-save:" + userId}, 0))`;
+  return countSavedToday(sql, userId);
 }
 
 export async function saveReadResult(

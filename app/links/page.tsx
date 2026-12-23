@@ -18,9 +18,14 @@ export default async function LinksPage() {
     <main className="space-y-6 pb-20">
       <header className="flex items-center justify-between gap-3">
         <h1 className={pageTitle}>내 자료</h1>
-        <Link href="/settings" className={`text-sm ${textLink}`}>
-          설정
-        </Link>
+        <nav aria-label="다른 화면" className="flex flex-wrap justify-end gap-x-4 gap-y-2 text-sm">
+          <Link href="/import" className={textLink}>
+            방문 기록에서 담기
+          </Link>
+          <Link href="/settings" className={textLink}>
+            설정
+          </Link>
+        </nav>
       </header>
       {links.some((link) => link.status === "processing" || link.isSorting) && (
         <RefreshWhileReading />

@@ -29,6 +29,26 @@ export async function readLink(
   }
 }
 
+// 한 번에 같이 읽는 링크 수. 방문 기록에서 여러 개를 담았을 때 바깥 사이트와 AI 서버에 한꺼번에 몰리지 않게 한다.
+const READ_AT_ONCE = 4;
+
+// 방문 기록에서 한 번에 담은 링크를 몇 개씩 나눠 읽는다(S4).
+// readLink가 실패를 스스로 처리하므로 하나가 실패해도 나머지는 계속 읽는다.
+export async function readLinks(
+  userId: string,
+  links: { id: string; url: string }[],
+): Promise<void> {
+  const queue = [...links];
+  const readNext = async () => {
+    for (let link = queue.shift(); link; link = queue.shift()) {
+      await readLink(userId, link.id, link.url);
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(READ_AT_ONCE, queue.length) }, readNext),
+  );
+}
+
 async function readPage(address: string): Promise<ReadResult> {
   try {
     const page = await fetchPublicPage(address);

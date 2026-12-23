@@ -13,7 +13,8 @@ import { hasAiConsent } from "@/lib/users";
 const LINK_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type AddLinkState = {
-  status: "idle" | "saved" | "already_saved" | "invalid" | "failed";
+  // limit: 새 링크인데 오늘 한도(50개)에 닿아 담지 않았다(S5).
+  status: "idle" | "saved" | "already_saved" | "invalid" | "limit" | "failed";
   // 담지 못했을 때 칸에 다시 채울 글자
   input: string;
 };
@@ -31,10 +32,15 @@ export async function addLink(
     const link = parseLinkUrl(input);
     if (!link) return { status: "invalid", input };
 
-    const newLinkId = await savePastedLink(user.id, link);
-    status = newLinkId ? "saved" : "already_saved";
+    const result = await savePastedLink(user.id, link);
+    // 한도에 닿으면 칸의 주소를 지우지 않는다. 내일 다시 담을 수 있게 남겨 둔다.
+    if (result.status === "limit") return { status: "limit", input };
+    status = result.status;
     // 저장을 먼저 끝내고 화면에 답한 뒤에 본문을 읽는다.
-    if (newLinkId) after(() => readLink(user.id, newLinkId, link.url));
+    if (result.status === "saved") {
+      const { linkId } = result;
+      after(() => readLink(user.id, linkId, link.url));
+    }
   } catch (cause) {
     // 로그인하지 않았거나 동의하지 않은 사람을 다른 화면으로 보내는 것은 오류가 아니다.
     unstable_rethrow(cause);

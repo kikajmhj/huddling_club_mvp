@@ -20,7 +20,11 @@ const DONE_MESSAGES: Partial<Record<AddLinkState["status"], string>> = {
 
 const INVALID_MESSAGE =
   "담을 수 있는 주소가 아니에요. http:// 또는 https://로 시작하는 2,048자 이하의 주소를 붙여 넣어 주세요.";
-const FAILED_MESSAGE = "링크를 저장하지 못했어요. 잠시 뒤에 다시 담아 주세요.";
+const FAILED_MESSAGES: Partial<Record<AddLinkState["status"], string>> = {
+  failed: "링크를 저장하지 못했어요. 잠시 뒤에 다시 담아 주세요.",
+  // 하루 한도(S5). 놓치지 않게 실패처럼 닫을 때까지 남긴다.
+  limit: "오늘은 더 담을 수 없어요. 내일 다시 담아 주세요.",
+};
 
 // 인터넷이 끊겨 서버에 닿지 못해도, 화면이 오류로 바뀌지 않고 저장 실패로 알린다.
 async function submitLink(
@@ -56,8 +60,7 @@ export function AddLinkForm({ onSaved }: { onSaved?: () => void }) {
   // 담는 중에는 앞서 담은 결과를 감춘다.
   const showToast = !isPending && state !== closed;
   const doneMessage = showToast ? DONE_MESSAGES[state.status] : undefined;
-  const failedMessage =
-    showToast && state.status === "failed" ? FAILED_MESSAGE : undefined;
+  const failedMessage = showToast ? FAILED_MESSAGES[state.status] : undefined;
   // 주소가 잘못된 것은 고칠 곳 바로 아래에 알린다.
   const invalidMessage =
     !isPending && state.status === "invalid" ? INVALID_MESSAGE : undefined;
