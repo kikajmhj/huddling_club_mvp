@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { pageTitle, textLink } from "@/app/ui/classes";
 import { requireConsentedUser } from "@/lib/auth";
 import { countTopics, toLinkView } from "@/lib/link-view";
 import { listLinks } from "@/lib/links";
@@ -13,15 +14,18 @@ export default async function LinksPage() {
   const links = await listLinks(user.id);
 
   return (
-    <main className="space-y-4">
-      <h1 className="text-xl font-bold">내 자료</h1>
+    // 아래 여백(pb-20): 결과 토스트가 마지막 링크를 가리지 않게 한다.
+    <main className="space-y-6 pb-20">
+      <header className="flex items-center justify-between gap-3">
+        <h1 className={pageTitle}>내 자료</h1>
+        <Link href="/settings" className={`text-sm ${textLink}`}>
+          설정
+        </Link>
+      </header>
       {links.some((link) => link.status === "processing" || link.isSorting) && (
         <RefreshWhileReading />
       )}
       <LinkBrowser links={links.map(toLinkView)} topics={countTopics(links)} />
-      <Link href="/settings" className="underline">
-        설정
-      </Link>
     </main>
   );
 }

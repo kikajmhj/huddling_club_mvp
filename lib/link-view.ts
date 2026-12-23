@@ -13,6 +13,8 @@ export type LinkView = {
   address: string;
   topicLabel: string;
   statusLabel: string;
+  // 본문을 못 읽었으면 true. 상태를 오류 색으로 보인다.
+  failed: boolean;
   savedOn: string;
 };
 
@@ -49,6 +51,7 @@ export function toLinkView(link: SavedLink): LinkView {
     address: displayUrl(link.url),
     topicLabel: topicLabel(link),
     statusLabel: STATUS_LABELS[link.status],
+    failed: link.status === "failed",
     savedOn: DATE_FORMAT.format(link.lastSavedAt),
   };
 }

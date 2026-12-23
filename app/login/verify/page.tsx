@@ -1,3 +1,4 @@
+import { pageTitle } from "@/app/ui/classes";
 import { type FailureReason, VerifyFailed, VerifyLogin } from "./verify-login";
 
 // 메일의 링크가 맞거나 Discord에서 허용하면 Supabase가 code를 붙여 여기로 보낸다.
@@ -7,8 +8,8 @@ export default async function VerifyPage({
   const { code, error, error_code: errorCode } = await searchParams;
 
   return (
-    <main className="space-y-4">
-      <h1 className="text-xl font-bold">로그인 확인</h1>
+    <main className="space-y-6">
+      <h1 className={pageTitle}>로그인 확인</h1>
       {typeof code === "string" && code ? (
         <VerifyLogin code={code} />
       ) : (

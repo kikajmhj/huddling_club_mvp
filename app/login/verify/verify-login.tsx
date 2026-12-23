@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { asButton, primaryButton } from "@/app/ui/classes";
 import { verifyLogin, type VerifyResult } from "./actions";
 
 export type FailureReason =
@@ -48,7 +49,7 @@ export function VerifyFailed({ reason }: { reason: FailureReason }) {
       {reason === "expired" && (
         <p>로그인 링크를 요청한 브라우저에서 메일을 열었는지도 확인해 주세요.</p>
       )}
-      <a href="/login" className="inline-block border border-gray-900 px-4 py-2">
+      <a href="/login" className={`${primaryButton} ${asButton}`}>
         {reason === "expired" ? "다시 받기" : "로그인 화면으로"}
       </a>
     </div>
