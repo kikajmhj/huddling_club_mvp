@@ -1,19 +1,22 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { refreshSession } from "@/lib/supabase";
 
+// 로그인하지 않아도 보이는 화면: 소개(/)와 로그인 화면.
+const PUBLIC_PAGES = new Set(["/", "/login", "/login/verify"]);
+
 export async function proxy(request: NextRequest) {
   const { user, response } = await refreshSession(request);
   const { pathname } = request.nextUrl;
-  const isLoginScreen = pathname === "/login" || pathname === "/login/verify";
 
   // 서버 동작(POST)은 화면 이동으로 답하면 깨지므로, 그 안에서 스스로 확인한다.
   const isPageView = request.method === "GET" || request.method === "HEAD";
 
-  if (isPageView && !user && !isLoginScreen) {
+  if (isPageView && !user && !PUBLIC_PAGES.has(pathname)) {
     return redirectTo("/login", request, response);
   }
+  // 로그인한 사람은 소개와 로그인 화면 대신 '내 자료'로 간다.
   // /login/verify는 로그인한 사람에게도 보여 준다. 이미 쓴 링크를 다시 눌렀을 때 알려야 한다.
-  if (isPageView && user && pathname === "/login") {
+  if (isPageView && user && (pathname === "/" || pathname === "/login")) {
     return redirectTo("/links", request, response);
   }
   return response;
@@ -27,6 +30,7 @@ function redirectTo(path: string, request: NextRequest, from: NextResponse) {
   return response;
 }
 
+// 공유 미리보기 이미지(app/opengraph-image.png, twitter-image.png)는 로그인 없이 가져가야 하므로 거치지 않는다.
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|opengraph-image|twitter-image).*)"],
 };

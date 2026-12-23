@@ -1,0 +1,254 @@
+/* 소개 화면(/)의 아이폰 목업 움직임. 색과 모양은 Tailwind 토큰 클래스가 정하고, 여기서는 움직임만 정한다.
+   - 기본 모양은 '움직임이 끝난 화면'이다. 움직임 줄이기 설정이거나, 아직 화면에 보이지 않았거나,
+     스크립트가 없으면 그 한 장만 보인다.
+   - 화면에 보이면 PlayWhenVisible이 data-motion="play"를 달고, 벗어나면 "pause"로 바꿔 멈춘다.
+   - 한 바퀴는 5초(1% = 0.05초). 한 동작은 0.2~0.3초(4~6%)다. */
+
+.player[data-motion] .anim {
+  animation-duration: 5s;
+  animation-iteration-count: infinite;
+  animation-timing-function: ease-in-out;
+}
+.player[data-motion="pause"] .anim {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .player .anim {
+    animation: none !important;
+  }
+}
+
+/* 누르는 자리 표시. 글자색 원을 옅게 띄웠다가 지운다. */
+.tap {
+  opacity: 0;
+}
+
+/* 접었다 펴는 줄: 안쪽 칸에 min-h-0 overflow-hidden을 둔다. */
+.open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.shut {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+/* 1. 링크를 붙여 넣으면 담겨요
+   0.5초 주소 붙여 넣음 → 1.2초 '담기' 누름 → '담는 중' → 2초 맨 위에 새 줄(제목 자리에 주소, 나누는 중·처리 중)
+   → 3초 제목과 주제·완료로 바뀜 → 4.6초 처음으로 */
+.collectPlaceholder {
+  opacity: 1;
+}
+.collectPasted,
+.collectBusy,
+.collectBefore,
+.collectCountBefore {
+  opacity: 0;
+}
+.collectAfter,
+.collectCountAfter {
+  opacity: 1;
+}
+.player[data-motion] .collectPlaceholder {
+  animation-name: collect-placeholder;
+}
+.player[data-motion] .collectPasted {
+  animation-name: collect-pasted;
+}
+.player[data-motion] .collectTap {
+  animation-name: collect-tap;
+}
+.player[data-motion] .collectBusy {
+  animation-name: collect-busy;
+}
+.player[data-motion] .collectNew {
+  animation-name: collect-new;
+}
+.player[data-motion] .collectBefore {
+  animation-name: collect-before;
+}
+.player[data-motion] .collectAfter {
+  animation-name: collect-after;
+}
+.player[data-motion] .collectCountBefore {
+  animation-name: collect-count-before;
+}
+.player[data-motion] .collectCountAfter {
+  animation-name: collect-count-after;
+}
+
+@keyframes collect-placeholder {
+  0%, 10% { opacity: 1; }
+  14%, 40% { opacity: 0; }
+  44%, 100% { opacity: 1; }
+}
+@keyframes collect-pasted {
+  0%, 10% { opacity: 0; }
+  14%, 40% { opacity: 1; }
+  44%, 100% { opacity: 0; }
+}
+@keyframes collect-tap {
+  0%, 24% { opacity: 0; scale: 0.6; }
+  27% { opacity: 0.15; scale: 1; }
+  33%, 100% { opacity: 0; scale: 1.2; }
+}
+@keyframes collect-busy {
+  0%, 26% { opacity: 0; }
+  30%, 40% { opacity: 1; }
+  44%, 100% { opacity: 0; }
+}
+@keyframes collect-new {
+  0%, 40% { grid-template-rows: 0fr; opacity: 0; }
+  46%, 92% { grid-template-rows: 1fr; opacity: 1; }
+  95% { grid-template-rows: 1fr; opacity: 0; }
+  98%, 100% { grid-template-rows: 0fr; opacity: 0; }
+}
+/* 새 줄 안의 바뀜(주소 → 제목, 나누는 중 → 주제). 처음으로 돌아가는 것은 줄이 접힌 뒤(98%)다. */
+@keyframes collect-before {
+  0%, 60% { opacity: 1; }
+  66%, 98% { opacity: 0; }
+  100% { opacity: 1; }
+}
+@keyframes collect-after {
+  0%, 60% { opacity: 0; }
+  66%, 98% { opacity: 1; }
+  100% { opacity: 0; }
+}
+/* 주제 버튼의 개수는 새 줄이 사라질 때 함께 돌아간다. */
+@keyframes collect-count-before {
+  0%, 60% { opacity: 1; }
+  66%, 92% { opacity: 0; }
+  95%, 100% { opacity: 1; }
+}
+@keyframes collect-count-after {
+  0%, 60% { opacity: 0; }
+  66%, 92% { opacity: 1; }
+  95%, 100% { opacity: 0; }
+}
+
+/* 2. 기억나는 단어로 좁혀요
+   0.5초 '개발' 누름 → 고른 모양, '찾는 중…' → '2개 찾았어요.', 다른 주제 줄이 접힘
+   → 1.7초 '그리드'를 한 글자씩 씀 → '찾는 중…' → '1개 찾았어요.', 맞지 않는 줄이 접힘 → 4.6초 처음으로 */
+.narrowPicked,
+.narrowLine,
+.narrowTyped,
+.narrowFoundOne {
+  opacity: 1;
+}
+.narrowPlaceholder,
+.narrowSearching,
+.narrowFoundTwo,
+.narrowSearchingAgain {
+  opacity: 0;
+}
+.player[data-motion] .narrowTap {
+  animation-name: narrow-tap;
+}
+.player[data-motion] .narrowPicked {
+  animation-name: narrow-picked;
+}
+.player[data-motion] .narrowLine {
+  animation-name: narrow-line;
+}
+.player[data-motion] .narrowSearching {
+  animation-name: narrow-searching;
+}
+.player[data-motion] .narrowFoundTwo {
+  animation-name: narrow-found-two;
+}
+.player[data-motion] .narrowSearchingAgain {
+  animation-name: narrow-searching-again;
+}
+.player[data-motion] .narrowFoundOne {
+  animation-name: narrow-found-one;
+}
+.player[data-motion] .narrowOtherTopic {
+  animation-name: narrow-other-topic;
+}
+.player[data-motion] .narrowOtherWord {
+  animation-name: narrow-other-word;
+}
+.player[data-motion] .narrowPlaceholder {
+  animation-name: narrow-placeholder;
+}
+.player[data-motion] .narrowTyped {
+  animation-name: narrow-typed;
+}
+
+@keyframes narrow-tap {
+  0%, 8% { opacity: 0; scale: 0.6; }
+  11% { opacity: 0.15; scale: 1; }
+  17%, 100% { opacity: 0; scale: 1.2; }
+}
+@keyframes narrow-picked {
+  0%, 10% { opacity: 0; }
+  16%, 92% { opacity: 1; }
+  98%, 100% { opacity: 0; }
+}
+@keyframes narrow-line {
+  0%, 12% { grid-template-rows: 0fr; opacity: 0; }
+  18%, 92% { grid-template-rows: 1fr; opacity: 1; }
+  98%, 100% { grid-template-rows: 0fr; opacity: 0; }
+}
+@keyframes narrow-searching {
+  0%, 22% { opacity: 1; }
+  26%, 100% { opacity: 0; }
+}
+@keyframes narrow-found-two {
+  0%, 22% { opacity: 0; }
+  26%, 48% { opacity: 1; }
+  52%, 100% { opacity: 0; }
+}
+@keyframes narrow-searching-again {
+  0%, 48% { opacity: 0; }
+  52%, 56% { opacity: 1; }
+  60%, 100% { opacity: 0; }
+}
+@keyframes narrow-found-one {
+  0%, 56% { opacity: 0; }
+  60%, 100% { opacity: 1; }
+}
+@keyframes narrow-other-topic {
+  0%, 24% { grid-template-rows: 1fr; opacity: 1; }
+  30%, 92% { grid-template-rows: 0fr; opacity: 0; }
+  98%, 100% { grid-template-rows: 1fr; opacity: 1; }
+}
+@keyframes narrow-other-word {
+  0%, 56% { grid-template-rows: 1fr; opacity: 1; }
+  62%, 92% { grid-template-rows: 0fr; opacity: 0; }
+  98%, 100% { grid-template-rows: 1fr; opacity: 1; }
+}
+@keyframes narrow-placeholder {
+  0%, 32% { opacity: 1; }
+  34%, 94% { opacity: 0; }
+  98%, 100% { opacity: 1; }
+}
+/* 세 글자를 0.2초씩 한 글자씩 보인다(steps). */
+@keyframes narrow-typed {
+  0%, 34% { opacity: 1; clip-path: inset(0 100% 0 0); animation-timing-function: steps(3, end); }
+  46%, 92% { opacity: 1; clip-path: inset(0 0 0 0); }
+  95%, 100% { opacity: 0; clip-path: inset(0 0 0 0); }
+}
+
+/* 3. 찾던 자료를 바로 열어요
+   0.7초 제목 누름 → 1초 새 탭이 오른쪽에서 들어옴 → 4.2초 새 탭이 빠지고 목록이 그대로 보임 */
+.openTab {
+  translate: 0 0;
+}
+.player[data-motion] .openTap {
+  animation-name: open-tap;
+}
+.player[data-motion] .openTab {
+  animation-name: open-tab;
+}
+
+@keyframes open-tap {
+  0%, 14% { opacity: 0; scale: 0.6; }
+  17% { opacity: 0.15; scale: 1; }
+  23%, 100% { opacity: 0; scale: 1.2; }
+}
+@keyframes open-tab {
+  0%, 20% { translate: 100% 0; }
+  26%, 84% { translate: 0 0; }
+  90%, 100% { translate: 100% 0; }
+}
