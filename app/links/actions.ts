@@ -7,6 +7,8 @@ import { findUser, requireConsentedUser } from "@/lib/auth";
 import { parseLinkUrl } from "@/lib/link-url";
 import { recordLinkOpen, recordSearchStart, savePastedLink } from "@/lib/links";
 import { readLink } from "@/lib/read-link";
+import { checkTopicName, type TopicNameProblem } from "@/lib/topic-name";
+import { setUserTopic } from "@/lib/topics";
 import { hasAiConsent } from "@/lib/users";
 
 // 링크 번호 모양. 이 모양이 아니면 DB에 묻지 않는다.
@@ -53,6 +55,50 @@ export async function addLink(
 
   refresh();
   return { status, input: "" };
+}
+
+// 이보다 긴 글은 이름을 확인하지 않고 거절한다. 화면의 입력칸은 30자까지만 받는다.
+const MAX_TOPIC_INPUT_LENGTH = 200;
+
+export type ChangeTopicResult =
+  // changed: 바꿨다. unchanged: 지금 주제와 같아 그대로 둔다.
+  // not_found: 내 링크가 아니거나 없다. failed: 저장하지 못했다.
+  | { status: "changed" | "unchanged" | "not_found" | "failed" }
+  // 이름이 비었거나 너무 길거나 쓸 수 없는 이름이다.
+  | { status: "invalid"; problem: TopicNameProblem };
+
+// 링크의 주제를 기존 주제나 새 이름으로 바꾼다(S8).
+// 화면이 기존 주제를 고를 때도 번호가 아니라 이름을 보낸다. 서버는 그 사람의 주제 중에서만 이름으로 찾는다.
+export async function changeTopic(
+  linkId: string,
+  name: string,
+): Promise<ChangeTopicResult> {
+  try {
+    const user = await requireConsentedUser();
+    // 서버 동작은 누구나 아무 값으로나 부를 수 있으므로 받은 값을 다시 확인한다.
+    if (
+      typeof linkId !== "string" ||
+      !LINK_ID.test(linkId) ||
+      typeof name !== "string" ||
+      name.length > MAX_TOPIC_INPUT_LENGTH
+    ) {
+      return { status: "not_found" };
+    }
+    const checked = checkTopicName(name);
+    if (!checked.ok) return { status: "invalid", problem: checked.problem };
+
+    const result = await setUserTopic(user.id, linkId, checked.name);
+    if (result === "changed") refresh();
+    return { status: result };
+  } catch (cause) {
+    // 로그인하지 않았거나 동의하지 않은 사람을 다른 화면으로 보내는 것은 오류가 아니다.
+    unstable_rethrow(cause);
+    // 주제 이름은 개인적인 내용일 수 있어 오류 번호만 남긴다.
+    const errorCode =
+      cause instanceof Error && "code" in cause ? cause.code : "알 수 없음";
+    console.error("주제를 바꾸지 못함:", errorCode);
+    return { status: "failed" };
+  }
 }
 
 // 찾는 칸에 첫 글자를 쓰거나 주제를 처음 누른 순간 '찾기 시작'을 한 번 남긴다(D14).

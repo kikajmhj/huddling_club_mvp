@@ -42,6 +42,10 @@ export const row = "space-y-2 p-4";
 // 배지. 띄어쓰기 없는 긴 주제 이름(최대 30자)도 폰 너비를 넘지 않게, 넘칠 때만 아무 곳에서나 줄을 바꾼다.
 export const badge =
   "inline-block rounded-lg border border-line px-2 py-0.5 text-sm wrap-anywhere";
+// 눌러서 펼치는 주제 배지(S8)의 끝에 붙는 ▾(접힘)와 ▴(펼침). CSS로 그려 글자로 복사되지 않는다.
+// 화면 읽기 프로그램은 버튼의 이름(aria-label)과 펼침 상태(aria-expanded)를 읽는다.
+export const badgeOpens = "after:ml-1 after:text-sub after:content-['▾']";
+export const badgeOpened = "after:ml-1 after:text-sub after:content-['▴']";
 export const errorBadge =
   "inline-block rounded-lg border border-error-line px-2 py-0.5 text-sm text-error wrap-anywhere";
 // 목록의 링크 제목: 검정 글자에 밑줄. 파랑은 쓰지 않는다.

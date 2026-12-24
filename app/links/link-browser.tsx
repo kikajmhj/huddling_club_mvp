@@ -7,9 +7,12 @@ import {
   SEARCH_PATH,
   type SearchRequest,
   type SearchResponse,
+  UNSORTED_TOPIC,
 } from "@/lib/search";
 import {
   badge,
+  badgeOpened,
+  badgeOpens,
   card,
   errorBadge,
   fieldLabel,
@@ -23,11 +26,24 @@ import {
   topicButton,
   topicButtonPicked,
 } from "@/app/ui/classes";
+import { Toast } from "@/app/ui/toast";
 import { markLinkOpened, markSearchStart } from "./actions";
 import { AddLinkForm } from "./add-link-form";
+import {
+  type TopicChoice,
+  TopicEditor,
+  type TopicEditorClose,
+} from "./topic-editor";
 
 // 글자를 쓰다가 이만큼 멈추면 찾는다.
 const TYPING_PAUSE_MS = 300;
+
+// 주제를 바꾼 결과(S8). 바꿀 때마다 새로 만들어 같은 글이어도 다시 보인다.
+type TopicNotice = { done?: string; error?: string };
+const TOPIC_CHANGED: TopicNotice = { done: "주제를 바꿨어요." };
+const TOPIC_FAILED: TopicNotice = {
+  error: "주제를 바꾸지 못했어요. 잠시 뒤에 다시 바꿔 주세요.",
+};
 
 // idle: 전체 목록, searching: 찾는 중, found: 결과 있음, empty: 결과 없음, failed: 실패
 type Phase = "idle" | "searching" | "found" | "empty" | "failed";
@@ -50,6 +66,16 @@ export function LinkBrowser({
   const started = useRef(false);
   const request = useRef<AbortController | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // 주제 바꾸기 칸을 펼친 링크. 한 번에 한 줄만 펼친다(S8).
+  const [editing, setEditing] = useState<string | null>(null);
+  const [topicNotice, setTopicNotice] = useState<TopicNotice | null>(null);
+  // 토스트를 닫았거나 3초가 지난 결과
+  const [closedNotice, setClosedNotice] = useState<TopicNotice | null>(null);
+  const closeTopicNotice = useCallback(
+    () => setClosedNotice(topicNotice),
+    [topicNotice],
+  );
+  const showTopicNotice = topicNotice !== null && topicNotice !== closedNotice;
 
   const search = useCallback(
     async (nextQuery: string, nextTopic: string | null) => {
@@ -142,6 +168,21 @@ export function LinkBrowser({
   const isNarrowed = phase !== "idle";
   const shown = isNarrowed ? (results ?? links) : links;
 
+  // 주제 바꾸기 칸에서 고를 수 있는 기존 주제. 위의 주제 버튼과 같은 순서이고,
+  // 링크가 하나도 없는 주제는 위 목록처럼 감춘다. '미분류'와 '나누는 중'은 주제가 아니다.
+  const choices: TopicChoice[] = topics
+    .filter((item) => item.canPick && item.key !== UNSORTED_TOPIC)
+    .map((item) => ({ id: item.key, name: item.label }));
+
+  function finishEditing(reason: TopicEditorClose) {
+    setEditing(null);
+    if (reason !== "changed") return;
+    // 같은 글이어도 다시 보이도록 새로 만든다.
+    setTopicNotice({ ...TOPIC_CHANGED });
+    // 전체 목록은 서버가 새로 그려 보낸다. 좁혀 본 목록은 서버에 다시 물어 바뀐 주제를 보여 준다.
+    if (isNarrowed) void search(query, topic);
+  }
+
   return (
     <>
       <AddLinkForm onSaved={showAll} />
@@ -232,9 +273,24 @@ export function LinkBrowser({
           {/* 찾은 것이 없으면 목록이 비고, 빈 목록은 rowList가 감춘다. */}
           <ul aria-label="링크 목록" className={rowList}>
             {shown.map((link) => (
-              <LinkItem key={link.id} link={link} />
+              <LinkItem
+                key={link.id}
+                link={link}
+                choices={choices}
+                isEditing={editing === link.id}
+                onToggleEditor={() =>
+                  setEditing((current) => (current === link.id ? null : link.id))
+                }
+                onFinishEditing={finishEditing}
+                onEditFailed={() => setTopicNotice({ ...TOPIC_FAILED })}
+              />
             ))}
           </ul>
+          <Toast
+            done={showTopicNotice ? topicNotice.done : undefined}
+            error={showTopicNotice ? topicNotice.error : undefined}
+            onClose={closeTopicNotice}
+          />
         </>
       )}
     </>
@@ -242,10 +298,34 @@ export function LinkBrowser({
 }
 
 // 링크 한 줄. 제목 → 주제·상태·담은 날 → 원래 주소 순서로 보인다(한 줄 목록, design.md 5장).
-function LinkItem({ link }: { link: LinkView }) {
+// 주제 배지를 누르면 줄 아래에 주제 바꾸기 칸이 펼쳐진다(S8).
+function LinkItem({
+  link,
+  choices,
+  isEditing,
+  onToggleEditor,
+  onFinishEditing,
+  onEditFailed,
+}: {
+  link: LinkView;
+  choices: TopicChoice[];
+  isEditing: boolean;
+  onToggleEditor: () => void;
+  onFinishEditing: (reason: TopicEditorClose) => void;
+  onEditFailed: () => void;
+}) {
+  const topicBadge = useRef<HTMLButtonElement>(null);
+  const editorId = `topic-editor-${link.id}`;
+
   // '열기'를 남긴다. 기다리지 않고, 기록하지 못해도 페이지는 브라우저가 그대로 연다.
   function markOpened() {
     markLinkOpened(link.id).catch(() => {});
+  }
+
+  // 칸을 닫으면 커서를 주제 배지로 돌려놓는다.
+  function finishEditing(reason: TopicEditorClose) {
+    topicBadge.current?.focus();
+    onFinishEditing(reason);
   }
 
   return (
@@ -268,10 +348,22 @@ function LinkItem({ link }: { link: LinkView }) {
         </a>
       </p>
       <p className="flex flex-wrap items-center gap-2">
-        <span className={badge}>
-          <span className="sr-only">주제: </span>
-          {link.topicLabel}
-        </span>
+        {/* 배지는 그대로 작게 보이고, 누르는 곳만 위아래로 9px씩 넓혀 44px로 맞춘다.
+            넓힌 만큼 바깥 여백을 줄여 줄 높이는 그대로다. */}
+        <button
+          ref={topicBadge}
+          type="button"
+          aria-expanded={isEditing}
+          aria-controls={isEditing ? editorId : undefined}
+          aria-label={`주제 바꾸기, 지금 주제: ${link.topicLabel}`}
+          onClick={onToggleEditor}
+          className="-my-[9px] max-w-full py-[9px] text-left"
+        >
+          <span className={`${badge} ${isEditing ? badgeOpened : badgeOpens}`}>
+            <span className="sr-only">주제: </span>
+            {link.topicLabel}
+          </span>
+        </button>
         <span className={link.failed ? errorBadge : badge}>
           <span className="sr-only">상태: </span>
           {link.statusLabel}
@@ -282,6 +374,16 @@ function LinkItem({ link }: { link: LinkView }) {
       <p className={`truncate select-all ${subText}`} title={link.address}>
         {link.address}
       </p>
+      {isEditing && (
+        <TopicEditor
+          id={editorId}
+          linkId={link.id}
+          currentTopicId={link.topicId}
+          choices={choices}
+          onClose={finishEditing}
+          onFail={onEditFailed}
+        />
+      )}
     </li>
   );
 }

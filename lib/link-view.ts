@@ -11,6 +11,8 @@ export type LinkView = {
   url: string;
   // 원래 주소를 읽기 쉽게 바꾼 것
   address: string;
+  // 지금 주제의 번호. '미분류'와 '나누는 중'은 null이다. 주제 바꾸기(S8)에서 지금 주제를 표시한다.
+  topicId: string | null;
   topicLabel: string;
   statusLabel: string;
   // 본문을 못 읽었으면 true. 상태를 오류 색으로 보인다.
@@ -49,6 +51,7 @@ export function toLinkView(link: SavedLink): LinkView {
     title: link.title,
     url: link.url,
     address: displayUrl(link.url),
+    topicId: link.topicId,
     topicLabel: topicLabel(link),
     statusLabel: STATUS_LABELS[link.status],
     failed: link.status === "failed",

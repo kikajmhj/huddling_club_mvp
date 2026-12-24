@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import {
   asButton,
   badge,
+  badgeOpens,
   fieldLabel,
   input,
   linkTitle,
@@ -387,7 +388,8 @@ function Meta({
 }) {
   return (
     <span className={`flex flex-wrap items-center gap-2 ${className}`}>
-      <span className={badge}>{topic}</span>
+      {/* 실제 화면처럼 주제 배지 끝에 ▾(눌러서 바꿀 수 있음, S8)를 붙인다. */}
+      <span className={`${badge} ${badgeOpens}`}>{topic}</span>
       <span className={badge}>{status}</span>
       <span className={subText}>{savedOn}에 담음</span>
     </span>
