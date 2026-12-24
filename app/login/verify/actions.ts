@@ -6,7 +6,7 @@ import { ensureUser } from "@/lib/users";
 
 export type VerifyResult = "ok" | "expired" | "failed";
 
-// Google에서 돌아왔을 때(그리고 메일 양식을 바꾸기 전에 보낸 메일의 링크): Supabase가 붙인 code로 로그인한다.
+// Google에서 돌아왔을 때: Supabase가 붙인 code로 로그인한다.
 export async function verifyLogin(code: string): Promise<VerifyResult> {
   if (typeof code !== "string" || !code) return "expired";
 

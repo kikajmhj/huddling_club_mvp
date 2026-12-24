@@ -66,7 +66,7 @@ export function ConfirmEmailLogin({ tokenHash }: { tokenHash: string }) {
     });
   }
 
-  if (result === "expired") return <VerifyFailed reason="expired" fromEmailButton />;
+  if (result === "expired") return <VerifyFailed reason="expired" />;
   const isBusy = isPending || result === "ok";
   return (
     <div className="space-y-4">
@@ -84,20 +84,10 @@ export function ConfirmEmailLogin({ tokenHash }: { tokenHash: string }) {
   );
 }
 
-export function VerifyFailed({
-  reason,
-  fromEmailButton = false,
-}: {
-  reason: FailureReason;
-  // 버튼으로 로그인하는 메일 링크는 어느 브라우저에서 열어도 되므로, 브라우저 안내를 뺀다.
-  fromEmailButton?: boolean;
-}) {
+export function VerifyFailed({ reason }: { reason: FailureReason }) {
   return (
     <div className="space-y-4">
       <p role="alert">{FAILURE_MESSAGES[reason]}</p>
-      {reason === "expired" && !fromEmailButton && (
-        <p>로그인 링크를 요청한 브라우저에서 메일을 열었는지도 확인해 주세요.</p>
-      )}
       <a href="/login" className={`${primaryButton} ${asButton}`}>
         {reason === "expired" ? "다시 받기" : "로그인 화면으로"}
       </a>

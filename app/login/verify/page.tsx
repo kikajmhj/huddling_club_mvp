@@ -8,7 +8,7 @@ import {
 
 // 여기로 오는 길은 둘이다.
 // - 메일의 링크: Supabase 메일 양식이 token_hash와 type=email을 붙인다. '로그인하기'를 눌러야 로그인한다.
-// - Google에서 허용(그리고 양식을 바꾸기 전에 보낸 메일의 링크): Supabase가 code를 붙인다. 저절로 로그인한다.
+// - Google에서 허용: Supabase가 code를 붙인다. 저절로 로그인한다.
 export default async function VerifyPage({
   searchParams,
 }: PageProps<"/login/verify">) {

@@ -104,7 +104,7 @@
 - **영향받는 흐름:** 흐름 1과 2를 시작하기 전
 - **나중에 할 것:** 카카오 로그인
 - **주의:**
-  - 메일을 보내는 방법은 D16에 적었다. 로그인 링크는 메일을 연 기기에서 로그인되므로, PC에서 쓰려면 PC에서 메일을 열어야 한다고 화면에 알린다.
+  - 메일을 보내는 방법은 D16에 적었다. 메일의 링크는 우리 화면(`/login/verify`)을 열고, 거기서 '로그인하기'를 눌러야 로그인된다. 어느 기기에서 열어도 그 기기에서 로그인된다(2026-12-24, 메일 양식을 바꾼 뒤).
   - Google 계정의 이메일이 가입할 때 쓴 이메일과 같으면 같은 사람으로 본다. 이메일이 다르면 다른 사람이 되어 자료가 따로 쌓인다.
   - Google에는 이메일 주소와 기본 프로필만 달라고 한다(`openid`, `email`, `profile`). 이 범위만 쓰면 Google의 앱 검토를 받지 않아도 된다.
   - Google의 이름과 프로필 사진 주소는 Supabase의 로그인 기능이 보관한다. 우리 테이블에는 복사하지 않고, 화면에도 쓰지 않는다.
@@ -282,8 +282,8 @@
 - **영향받는 흐름:** 흐름 1과 2를 시작하기 전
 - **주의:**
   - Resend에는 본인 도메인이 필요하다. `vercel.app` 주소로는 메일을 보낼 수 없다.
-  - 회사 메일의 보안 검사가 링크를 먼저 열면 한 번만 쓰는 링크가 쓰여 버린다. 우리 화면에서 버튼을 눌러야 로그인되게 바꾸면 막을 수 있지만, 메일 양식을 고쳐야 하므로 Resend를 연결할 때 한다.
-  - 로그인을 요청한 브라우저가 아닌 곳에서 링크를 여는 것도 메일 양식을 고쳐야 확실히 된다. 같은 때에 한다.
+  - 회사 메일의 보안 검사가 링크를 먼저 열면 한 번만 쓰는 링크가 쓰여 버린다. 그래서 Resend를 연결한 뒤 메일 양식을 고쳐, 링크가 우리 화면을 열고 '로그인하기'를 눌러야 로그인되게 했다(2026-12-24).
+  - 같은 때부터 로그인을 요청한 브라우저가 아닌 곳에서 링크를 열어도 로그인된다. PC에서 요청하고 폰에서 열면 폰에서 로그인된다.
 - **메일 없이 로그인하기:** Google 계정으로 로그인하면(D3) 메일을 보내지 않는다. 기본 메일의 한도와 팀원 제한에 걸리지 않고, 본인 도메인도 필요 없다.
 - **출처:** 문서에 없어 추가. [메일 발송 설정](https://supabase.com/docs/guides/auth/auth-smtp), [로그인 한도](https://supabase.com/docs/guides/auth/rate-limits), [메일 양식 제한](https://supabase.com/changelog/46599-changes-to-email-template-customisation-on-free-tier), [메일 양식](https://supabase.com/docs/guides/auth/auth-email-templates), [Resend 한도](https://resend.com/docs/knowledge-base/resend-sending-limits), [Resend 도메인 조건](https://resend.com/docs/dashboard/domains/introduction)
 

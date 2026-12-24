@@ -36,7 +36,7 @@ export function LoginForm() {
         <p className="wrap-anywhere">
           <strong>{state.email}</strong>로 로그인 링크를 보냈어요.
         </p>
-        <p>지금 쓰는 브라우저에서 메일을 열어 주세요.</p>
+        <p>메일을 연 기기에서 &apos;로그인하기&apos;를 누르면 로그인돼요.</p>
         <p>링크는 15분 동안 한 번만 쓸 수 있어요.</p>
       </div>
     );
