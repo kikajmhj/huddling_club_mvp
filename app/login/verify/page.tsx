@@ -1,16 +1,31 @@
 import { pageTitle } from "@/app/ui/classes";
-import { type FailureReason, VerifyFailed, VerifyLogin } from "./verify-login";
+import {
+  ConfirmEmailLogin,
+  type FailureReason,
+  VerifyFailed,
+  VerifyLogin,
+} from "./verify-login";
 
-// 메일의 링크가 맞거나 Discord에서 허용하면 Supabase가 code를 붙여 여기로 보낸다.
+// 여기로 오는 길은 둘이다.
+// - 메일의 링크: Supabase 메일 양식이 token_hash와 type=email을 붙인다. '로그인하기'를 눌러야 로그인한다.
+// - Google에서 허용(그리고 양식을 바꾸기 전에 보낸 메일의 링크): Supabase가 code를 붙인다. 저절로 로그인한다.
 export default async function VerifyPage({
   searchParams,
 }: PageProps<"/login/verify">) {
-  const { code, error, error_code: errorCode } = await searchParams;
+  const {
+    token_hash: tokenHash,
+    type,
+    code,
+    error,
+    error_code: errorCode,
+  } = await searchParams;
 
   return (
     <main className="space-y-6">
       <h1 className={pageTitle}>로그인 확인</h1>
-      {typeof code === "string" && code ? (
+      {typeof tokenHash === "string" && tokenHash && type === "email" ? (
+        <ConfirmEmailLogin tokenHash={tokenHash} />
+      ) : typeof code === "string" && code ? (
         <VerifyLogin code={code} />
       ) : (
         <VerifyFailed reason={readFailureReason(error, errorCode)} />
@@ -28,7 +43,7 @@ function readFailureReason(
 ): FailureReason {
   // 메일의 링크가 만료되었거나 이미 쓴 링크면 otp_expired가 온다.
   if (!error || errorCode === "otp_expired") return "expired";
-  // Discord 화면에서 취소하면 오류 번호 없이 access_denied만 온다.
-  if (error === "access_denied" && !errorCode) return "discord_cancelled";
-  return "discord_failed";
+  // Google 화면에서 취소하면 Supabase가 오류 번호 없이 access_denied만 붙인다.
+  if (error === "access_denied" && !errorCode) return "google_cancelled";
+  return "google_failed";
 }

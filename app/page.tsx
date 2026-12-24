@@ -129,7 +129,7 @@ export default function LandingPage() {
         <h2 id="landing-start" className={sectionTitle}>
           모아 둔 링크, 이제 다시 찾아요
         </h2>
-        <p className={subText}>이메일이나 Discord로 로그인하면 바로 쓸 수 있어요.</p>
+        <p className={subText}>이메일이나 Google 계정으로 로그인하면 바로 쓸 수 있어요.</p>
         <div className="pt-3">
           <Link href="/login" className={startButton}>
             시작하기

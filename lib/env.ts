@@ -36,7 +36,7 @@ export function getAiServerConfig() {
   };
 }
 
-// 메일 링크나 Discord에서 로그인하고 돌아올 주소. 요청에 담긴 주소는 바꿔 보낼 수 있으므로 쓰지 않는다.
+// 메일 링크나 Google에서 로그인하고 돌아올 주소. 요청에 담긴 주소는 바꿔 보낼 수 있으므로 쓰지 않는다.
 export function getSiteUrl(): string {
   const productionHost = process.env.VERCEL_PROJECT_PRODUCTION_URL;
   return productionHost ? `https://${productionHost}` : "http://localhost:3000";

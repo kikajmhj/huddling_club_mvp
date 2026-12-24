@@ -1,6 +1,5 @@
 import { pageTitle, subText } from "@/app/ui/classes";
-import { startDiscordLogin } from "./actions";
-import { DiscordButton } from "./discord-button";
+import { GoogleButton } from "./google-button";
 import { LoginForm } from "./login-form";
 
 export default function LoginPage() {
@@ -12,9 +11,7 @@ export default function LoginPage() {
       </header>
       <LoginForm />
       <p className={`text-center ${subText}`}>또는</p>
-      <form action={startDiscordLogin}>
-        <DiscordButton />
-      </form>
+      <GoogleButton />
     </main>
   );
 }

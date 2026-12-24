@@ -40,11 +40,11 @@ export async function requestLoginLink(
   return { status: "failed", email };
 }
 
-// Discord의 허용 화면으로 보낸다. 허용하면 메일 링크와 똑같이 /login/verify로 돌아온다.
-export async function startDiscordLogin(): Promise<void> {
+// Google의 계정 선택 화면으로 보낸다. 허용하면 /login/verify로 돌아온다.
+export async function startGoogleLogin(): Promise<void> {
   const supabase = await createSupabaseClient();
   const { data, error } = await supabase.auth.signInWithOAuth({
-    provider: "discord",
+    provider: "google",
     options: { redirectTo: getVerifyUrl() },
   });
   if (error) throw error;
