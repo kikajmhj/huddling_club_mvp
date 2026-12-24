@@ -40,6 +40,40 @@ export type ReadResult =
   | { status: "done"; title: string | null; body: string }
   | { status: "failed"; title: string | null; body: null };
 
+// YouTube API로 받은 제목과 설명을 저장한다(D20). 받은 때를 남겨 30일이 되기 전에 다시 받는다.
+export async function saveYoutubeVideo(
+  userId: string,
+  linkId: string,
+  videoId: string,
+  { title, body }: { title: string; body: string },
+): Promise<void> {
+  await withUser(
+    userId,
+    (sql) => sql`
+      update links
+      set status = 'done', title = ${title}, body = ${body},
+        youtube_video_id = ${videoId}, youtube_fetched_at = now()
+      where id = ${linkId} and user_id = ${userId}
+    `,
+  );
+}
+
+// 다시 받으려는데 영상이 지워졌거나 비공개가 되었으면, YouTube에서 받았던 제목과 설명을 지운다.
+// 제목은 주소로 되돌린다. 영상 번호는 남겨 두어 다음에 다시 물어본다.
+export async function clearYoutubeVideo(
+  userId: string,
+  linkId: string,
+): Promise<void> {
+  await withUser(
+    userId,
+    (sql) => sql`
+      update links
+      set status = 'failed', title = url, body = null, youtube_fetched_at = now()
+      where id = ${linkId} and user_id = ${userId}
+    `,
+  );
+}
+
 // 마지막으로 담은 것부터 보여 준다. 본문은 찾는 데만 쓰고 화면에 보내지 않으므로 고르지 않는다.
 // 단어로 찾을 때는 제목에 단어가 모두 있는 링크를 먼저 보여 준다.
 // 읽거나 나누다가 서버가 멈추면 '처리 중'이나 '나누는 중'으로 남는다.

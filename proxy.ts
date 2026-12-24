@@ -31,6 +31,9 @@ function redirectTo(path: string, request: NextRequest, from: NextResponse) {
 }
 
 // 공유 미리보기 이미지(app/opengraph-image.png, twitter-image.png)는 로그인 없이 가져가야 하므로 거치지 않는다.
+// Vercel이 부르는 매일 작업(/api/cron/...)도 거치지 않는다. 로그인 대신 CRON_SECRET으로 스스로 확인한다.
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|opengraph-image|twitter-image).*)"],
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|opengraph-image|twitter-image|api/cron/).*)",
+  ],
 };

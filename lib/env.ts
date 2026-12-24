@@ -36,6 +36,17 @@ export function getAiServerConfig() {
   };
 }
 
+// YouTube 영상의 제목과 설명을 받는 YouTube Data API 키(D20). 서버에서만 쓴다.
+export function getYoutubeApiKey(): string {
+  return required("YOUTUBE_API_KEY", process.env.YOUTUBE_API_KEY);
+}
+
+// Vercel이 매일 부르는 작업인지 확인하는 비밀 값. Vercel이 Authorization 머리글에 실어 보낸다.
+// 비어 있으면 매일 작업은 누구의 요청도 받지 않는다.
+export function getCronSecret(): string | null {
+  return process.env.CRON_SECRET || null;
+}
+
 // 메일 링크나 Google에서 로그인하고 돌아올 주소. 요청에 담긴 주소는 바꿔 보낼 수 있으므로 쓰지 않는다.
 export function getSiteUrl(): string {
   const productionHost = process.env.VERCEL_PROJECT_PRODUCTION_URL;

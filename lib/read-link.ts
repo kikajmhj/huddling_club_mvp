@@ -1,8 +1,10 @@
 import "server-only";
-import { saveReadResult, type ReadResult } from "./links";
+import { saveReadResult, saveYoutubeVideo, type ReadResult } from "./links";
 import { extractPage, LOGIN_TEXT_MAX_LENGTH } from "./page-text";
 import { fetchPublicPage } from "./public-fetch";
 import { sortLink } from "./sort-link";
+import { saveAiTopic } from "./topics";
+import { fetchYoutubeVideos, youtubeVideoId } from "./youtube";
 
 // /blog-intro나 /design-inspiration처럼 글자만 겹치는 주소는 빼고 찾는다.
 const LOGIN_ADDRESS =
@@ -16,6 +18,11 @@ export async function readLink(
   address: string,
 ): Promise<void> {
   try {
+    const videoId = youtubeVideoId(address);
+    if (videoId) {
+      await readYoutubeLink(userId, linkId, videoId);
+      return;
+    }
     const result = await readPage(address);
     await saveReadResult(userId, linkId, result);
     if (result.status === "failed") return;
@@ -47,6 +54,29 @@ export async function readLinks(
   await Promise.all(
     Array.from({ length: Math.min(READ_AT_ONCE, queue.length) }, readNext),
   );
+}
+
+// YouTube 영상은 YouTube API로 제목과 설명을 받는다(D20).
+// YouTube 정책상 API로 받은 정보로 주제를 추측할 수 없으므로 AI에 보내지 않고 바로 '미분류'로 둔다.
+async function readYoutubeLink(
+  userId: string,
+  linkId: string,
+  videoId: string,
+): Promise<void> {
+  let videos;
+  try {
+    videos = await fetchYoutubeVideos([videoId]);
+  } catch (cause) {
+    console.error("YouTube 정보를 받지 못함:", errorCode(cause));
+  }
+  const video = videos?.get(videoId);
+  if (!video) {
+    // 키가 없거나 YouTube가 거절했거나, 지워졌거나 비공개인 영상이다.
+    await saveReadResult(userId, linkId, { status: "failed", title: null, body: null });
+    return;
+  }
+  await saveYoutubeVideo(userId, linkId, videoId, video);
+  await saveAiTopic(userId, linkId, null);
 }
 
 async function readPage(address: string): Promise<ReadResult> {

@@ -28,3 +28,12 @@ export async function withUser<T>(
     return run(sql);
   });
 }
+
+// 사용자 요청이 아닌 매일 작업(Vercel Cron)에서만 쓴다.
+// 사용자 번호를 알리지 않으므로 행 단위 권한 때문에 표의 줄은 하나도 보이지 않고,
+// 이 일을 위해 만든 DB 함수(youtube_links_to_refresh, expire_youtube_data)만 쓸 수 있다.
+export async function withoutUser<T>(
+  run: (sql: postgres.TransactionSql) => Promise<T>,
+) {
+  return getClient().begin(run);
+}
