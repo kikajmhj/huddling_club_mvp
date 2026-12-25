@@ -458,6 +458,26 @@ export async function restoreLink(
   return link ?? null;
 }
 
+// purged: 완전히 지웠다.
+// not_found: 그 사람의 휴지통에 없다(남의 링크, 없는 링크, 다른 탭에서 되살렸거나 이미 지운 링크).
+export type PurgeLinkResult = "purged" | "not_found";
+
+// 휴지통의 링크를 바로 완전히 지운다(S14). 제목, 메모, 본문, 그 링크의 행동 기록까지 사라져 되살릴 수 없다.
+// 휴지통에 없는 링크는 지우지 않는다. DB의 행 단위 권한도 본인의 휴지통 링크만 지우게 막는다.
+export async function purgeLink(
+  userId: string,
+  linkId: string,
+): Promise<PurgeLinkResult> {
+  const gone = await withUser(
+    userId,
+    (sql) => sql`
+      delete from links
+      where id = ${linkId} and user_id = ${userId} and deleted_at is not null
+    `,
+  );
+  return gone.count > 0 ? "purged" : "not_found";
+}
+
 export type TrashedLink = {
   id: string;
   url: string;

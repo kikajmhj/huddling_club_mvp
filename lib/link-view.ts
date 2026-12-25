@@ -82,7 +82,7 @@ export function toLinkView(link: SavedLink): LinkView {
   };
 }
 
-// 휴지통에 넣은 지 이만큼 지나면 완전히 지운다(D13). 지우는 일은 S14가 한다.
+// 휴지통에 넣은 지 이만큼 지나면 완전히 지운다(D13). 매일 작업(/api/cron/purge, S14)이 지운다.
 const TRASH_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 

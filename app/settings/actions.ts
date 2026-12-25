@@ -3,7 +3,7 @@
 import { refresh } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { requireConsentedUser, requireUser } from "@/lib/auth";
-import { restoreLink } from "@/lib/links";
+import { purgeLink, restoreLink } from "@/lib/links";
 import {
   createSupabaseClient,
   signOutEverywhere,
@@ -68,6 +68,34 @@ export async function restoreFromTrash(linkId: string): Promise<RestoreResult> {
     const errorCode =
       cause instanceof Error && "code" in cause ? cause.code : "알 수 없음";
     console.error("링크를 되살리지 못함:", errorCode);
+    return { status: "failed" };
+  }
+}
+
+export type PurgeResult = {
+  // purged: 완전히 지웠다. not_found: 휴지통에 없다(다른 탭에서 되살렸거나 이미 지운 경우 포함). failed: 지우지 못했다.
+  status: "purged" | "not_found" | "failed";
+};
+
+// 휴지통의 링크를 바로 완전히 지운다(S14). 되살릴 수 없으므로 화면에서 한 번 더 확인한 뒤에 부른다.
+// 지웠거나 휴지통에 없으면 휴지통 목록을 새로 그려 보낸다.
+export async function purgeFromTrash(linkId: string): Promise<PurgeResult> {
+  try {
+    const user = await requireConsentedUser();
+    // 서버 동작은 누구나 아무 값으로나 부를 수 있으므로 받은 값을 다시 확인한다.
+    if (typeof linkId !== "string" || !LINK_ID.test(linkId)) {
+      return { status: "not_found" };
+    }
+    const status = await purgeLink(user.id, linkId);
+    refresh();
+    return { status };
+  } catch (cause) {
+    // 로그인하지 않았거나 동의하지 않은 사람을 다른 화면으로 보내는 것은 오류가 아니다.
+    unstable_rethrow(cause);
+    // 오류 내용에는 접속 정보나 주소가 섞일 수 있어 오류 번호만 남긴다.
+    const errorCode =
+      cause instanceof Error && "code" in cause ? cause.code : "알 수 없음";
+    console.error("링크를 완전히 지우지 못함:", errorCode);
     return { status: "failed" };
   }
 }
