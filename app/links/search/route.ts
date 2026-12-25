@@ -6,6 +6,7 @@ import {
   MAX_QUERY_LENGTH,
   type SearchRequest,
   type SearchResponse,
+  toSearchWords,
 } from "@/lib/search";
 import { hasAiConsent } from "@/lib/users";
 
@@ -14,8 +15,6 @@ import { hasAiConsent } from "@/lib/users";
 // 검색어는 DB와 기록 어디에도 남기지 않는다.
 
 const MAX_BODY_LENGTH = 1_000;
-// 단어가 이보다 많으면 앞의 것만 쓴다.
-const MAX_WORDS = 10;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function POST(request: NextRequest): Promise<Response> {
@@ -72,9 +71,7 @@ function readFilter(text: string): LinkFilter | null {
     (typeof topic === "string" && UUID.test(topic));
   if (!isTopic) return null;
 
-  // 같은 단어를 여러 번 써도 한 번만 찾는다.
-  const words = [...new Set(query.trim().split(/\s+/).filter(Boolean))];
-  return { words: words.slice(0, MAX_WORDS), topic };
+  return { words: toSearchWords(query), topic };
 }
 
 // 브라우저는 POST 요청에 어느 사이트에서 보냈는지(Origin)를 붙인다.

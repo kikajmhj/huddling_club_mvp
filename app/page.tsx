@@ -7,6 +7,7 @@ import {
   card,
   pageTitle,
   primaryButton,
+  secondaryButton,
   sectionTitle,
   subText,
 } from "@/app/ui/classes";
@@ -16,7 +17,7 @@ import { CollectMockup, OpenMockup, TopicMockup, WordMockup } from "./_landing/m
 import { PlayWhenVisible } from "./_landing/play-when-visible";
 
 // 처음 들어오는 사람을 위한 소개 화면. 로그인하지 않아도 보이고(proxy.ts), 로그인한 사람은 '내 자료'로 간다.
-// 아무것도 입력받지 않는다. '시작하기'는 로그인 화면으로 가는 링크다.
+// 아무것도 입력받지 않는다. '시작하기'는 로그인 화면으로, '둘러보기'는 예시 자료 화면(/demo, S15)으로 가는 링크다.
 // 첫 화면에서 다른 보관 서비스와 다른 점(제목에 없어도 본문에 있던 단어로 찾음, PRD 지킬 것 3)을 먼저 보여 주고,
 // 그 아래 기능은 핵심 흐름(04_prd.md 3장, slices.md) 1 → 2 → 3 순서다.
 
@@ -81,7 +82,9 @@ const FEATURES: Feature[] = [
   },
 ];
 
-const startButton = `${primaryButton} ${asButton} w-full md:w-auto`;
+const startButton = `${primaryButton} ${asButton}`;
+// '시작하기' 아래의 보조 버튼. 로그인 없이 예시 자료로 '내 자료' 화면을 써 본다(S15, D22).
+const tourButton = `${secondaryButton} ${asButton}`;
 // 첫 화면과 기능 카드가 함께 쓰는 틀: PC는 글 왼쪽 · 목업 오른쪽, 폰은 글 위 · 목업 아래.
 const mockupCard = "grid overflow-hidden rounded-2xl border border-line bg-white md:grid-cols-2";
 const mockupCardText = "space-y-3 p-4 md:self-center md:p-6";
@@ -98,11 +101,7 @@ export default function LandingPage() {
             </h1>
             <p className={sectionTitle}>{FOR_WHOM}</p>
             <p>{WHAT}</p>
-            <div className="pt-3">
-              <Link href="/login" className={startButton}>
-                시작하기
-              </Link>
-            </div>
+            <StartButtons />
           </div>
           <MockupSlot>
             <WordMockup />
@@ -134,15 +133,26 @@ export default function LandingPage() {
             모아 둔 링크, 이제 다시 찾아요
           </h2>
           <p className={subText}>이메일이나 Google 계정으로 로그인하면 바로 쓸 수 있어요.</p>
-          <div className="pt-3">
-            <Link href="/login" className={startButton}>
-              시작하기
-            </Link>
-          </div>
+          <StartButtons />
         </section>
       </main>
       <Analytics />
     </>
+  );
+}
+
+// 첫 카드와 마지막 카드의 버튼: '시작하기'(로그인 화면) 아래에 '둘러보기'.
+// 폰은 둘 다 줄 너비를 다 쓰고, PC는 왼쪽에 두되 둘의 너비를 긴 쪽에 맞춘다.
+function StartButtons() {
+  return (
+    <div className="flex flex-col gap-2 pt-3 md:w-fit">
+      <Link href="/login" className={startButton}>
+        시작하기
+      </Link>
+      <Link href="/demo" className={tourButton}>
+        둘러보기
+      </Link>
+    </div>
   );
 }
 

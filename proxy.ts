@@ -1,8 +1,9 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { refreshSession } from "@/lib/supabase";
 
-// 로그인하지 않아도 보이는 화면: 소개(/)와 로그인 화면.
-const PUBLIC_PAGES = new Set(["/", "/login", "/login/verify"]);
+// 로그인하지 않아도 보이는 화면: 소개(/), 둘러보기(/demo, S15), 로그인 화면.
+// 둘러보기는 로그인한 사람도 그대로 연다. 예시 자료만 보이고 사용자 자료는 읽지 않는다.
+const PUBLIC_PAGES = new Set(["/", "/demo", "/login", "/login/verify"]);
 
 export async function proxy(request: NextRequest) {
   const { user, response } = await refreshSession(request);

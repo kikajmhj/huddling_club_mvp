@@ -17,12 +17,8 @@ import {
   MAX_TITLE_LENGTH,
 } from "@/lib/link-text";
 import { tidyLine } from "@/lib/line-text";
-import {
-  moveToTrash,
-  type SaveLinkTextResult,
-  saveTitleAndMemo,
-  type TrashLinkResult,
-} from "./actions";
+import type { SaveLinkTextResult, TrashLinkResult } from "./actions";
+import { useLinkActions } from "./link-actions";
 
 // 닫는 까닭. saved: 저장했다. unchanged: 고친 것이 없어 그대로 닫았다. cancel: 취소했다.
 // trashed: 휴지통에 넣었다(S12).
@@ -58,6 +54,8 @@ export function TextEditor({
   onClose: (reason: TextEditorClose) => void;
   onFail: (what: TextEditorFail) => void;
 }) {
+  // '내 자료'는 서버에 저장하고, 둘러보기(S15)는 그 화면에만 남긴다.
+  const { saveTitleAndMemo, moveToTrash } = useLinkActions();
   const [isPending, startTransition] = useTransition();
   // '지우기'를 눌러 기다리는 중인지. 아니면 '저장'을 기다리는 중이다.
   const [isTrashing, setIsTrashing] = useState(false);

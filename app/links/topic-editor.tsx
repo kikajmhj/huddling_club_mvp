@@ -16,7 +16,8 @@ import {
   TOPIC_NAME_MESSAGES,
   type TopicNameProblem,
 } from "@/lib/topic-name";
-import { type ChangeTopicResult, changeTopic } from "./actions";
+import type { ChangeTopicResult } from "./actions";
+import { useLinkActions } from "./link-actions";
 
 // 고를 수 있는 기존 주제. 링크가 하나 이상 있는 주제만 보인다(S8).
 export type TopicChoice = { id: string; name: string };
@@ -42,6 +43,8 @@ export function TopicEditor({
   onClose: (reason: TopicEditorClose) => void;
   onFail: () => void;
 }) {
+  // '내 자료'는 서버에 저장하고, 둘러보기(S15)는 그 화면에만 남긴다.
+  const { changeTopic } = useLinkActions();
   const [isPending, startTransition] = useTransition();
   // 누른 기존 주제의 이름. 저장하는 동안 그 주제를 '고름'으로 보여 준다.
   const [pickedName, setPickedName] = useState<string | null>(null);

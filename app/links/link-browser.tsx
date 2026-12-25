@@ -1,14 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import type { LinkView, TopicCount } from "@/lib/link-view";
-import {
-  MAX_QUERY_LENGTH,
-  SEARCH_PATH,
-  type SearchRequest,
-  type SearchResponse,
-  UNSORTED_TOPIC,
-} from "@/lib/search";
+import { MAX_QUERY_LENGTH, UNSORTED_TOPIC } from "@/lib/search";
 import {
   badge,
   badgeOpened,
@@ -27,8 +21,8 @@ import {
   topicButtonPicked,
 } from "@/app/ui/classes";
 import { Toast } from "@/app/ui/toast";
-import { markLinkOpened, markSearchStart } from "./actions";
 import { AddLinkForm } from "./add-link-form";
+import { useLinkActions } from "./link-actions";
 import {
   TextEditor,
   type TextEditorClose,
@@ -50,12 +44,12 @@ type EditorKind = "topic" | "text";
 // 주제를 바꾸거나 제목·메모를 저장하거나 링크를 지운 결과(S8, S9, S12).
 // 알릴 때마다 새로 만들어 같은 글이어도 다시 보인다.
 type Notice = { done?: string; error?: string };
-const DONE: Record<EditorKind, Notice> = {
-  topic: { done: "주제를 바꿨어요." },
-  text: { done: "저장했어요." },
-};
-const TRASHED: Notice = {
-  done: "휴지통으로 옮겼어요. 설정에서 30일 안에 되살릴 수 있어요.",
+// 해낸 일을 알리는 글. topic: 주제 바꾸기, text: 제목·메모 저장, trash: 휴지통에 넣기
+export type DoneTexts = Record<EditorKind | "trash", string>;
+const DONE_TEXTS: DoneTexts = {
+  topic: "주제를 바꿨어요.",
+  text: "저장했어요.",
+  trash: "휴지통으로 옮겼어요. 설정에서 30일 안에 되살릴 수 있어요.",
 };
 // 하지 못한 일. topic: 주제 바꾸기, save: 제목·메모 저장, trash: 휴지통에 넣기
 type Failure = "topic" | TextEditorFail;
@@ -73,13 +67,20 @@ type Phase = "idle" | "searching" | "found" | "empty" | "failed";
 
 // '내 자료' 화면의 담기 칸, 찾는 칸, 주제, 목록.
 // links와 topics는 서버가 그린 전체 목록이다. 찾을 때만 서버에 따로 물어본다.
+// 둘러보기(S15)는 같은 목록을 서버 없이 쓴다. 찾기와 고치기는 LinkActionsContext로 바꾸고(link-actions.tsx),
+// 담기 칸 자리에는 addArea를, 알리는 글은 doneTexts를 준다.
 export function LinkBrowser({
   links,
   topics,
+  addArea,
+  doneTexts = DONE_TEXTS,
 }: {
   links: LinkView[];
   topics: TopicCount[];
+  addArea?: ReactNode;
+  doneTexts?: DoneTexts;
 }) {
+  const { search: findLinks, markSearchStart } = useLinkActions();
   const [query, setQuery] = useState("");
   const [topic, setTopic] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
@@ -121,32 +122,25 @@ export function LinkBrowser({
       request.current = controller;
       setPhase("searching");
       try {
-        // 검색어는 주소창에 넣지 않고 요청 본문에 담는다.
-        const body: SearchRequest = { query: nextQuery, topic: nextTopic };
-        const response = await fetch(SEARCH_PATH, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-          signal: controller.signal,
-          cache: "no-store",
-        });
-        if (await needsReload(response)) {
+        const found = await findLinks(
+          { query: nextQuery, topic: nextTopic },
+          controller.signal,
+        );
+        if (found === "reload") {
           // 로그인이 끝났거나 동의가 필요하면 새로 고쳐 알맞은 화면으로 보낸다.
           window.location.reload();
           return;
         }
-        if (!response.ok) throw new Error(`찾기 실패 ${response.status}`);
-        const data: SearchResponse = await response.json();
         if (controller.signal.aborted) return;
-        setResults(data.links);
-        setPhase(data.links.length > 0 ? "found" : "empty");
+        setResults(found);
+        setPhase(found.length > 0 ? "found" : "empty");
       } catch {
         // 인터넷이 끊겼거나 서버가 실패해도 화면은 그대로 두고 실패를 알린다.
         if (controller.signal.aborted) return;
         setPhase("failed");
       }
     },
-    [],
+    [findLinks],
   );
 
   // 화면을 떠나면 기다리던 찾기를 멈춘다.
@@ -226,7 +220,7 @@ export function LinkBrowser({
     setEditing(null);
     if (!changed) return;
     // 같은 글이어도 다시 보이도록 새로 만든다.
-    setNotice({ ...DONE[kind] });
+    setNotice({ done: doneTexts[kind] });
     // 전체 목록은 서버가 새로 그려 보낸다. 좁혀 본 목록은 서버에 다시 물어 바뀐 내용을 보여 준다.
     if (isNarrowed) void search(query, topic);
   }
@@ -234,7 +228,7 @@ export function LinkBrowser({
   // 링크를 휴지통에 넣었다(S12). 전체 목록은 서버가 새로 그려 보내고, 좁혀 본 목록에서는 그 줄만 뺀다.
   function finishTrash(id: string) {
     setEditing(null);
-    setNotice({ ...TRASHED });
+    setNotice({ done: doneTexts.trash });
     const index = shown.findIndex((link) => link.id === id);
     const next = shown[index + 1] ?? shown[index - 1];
     focusAfterTrash.current = { gone: id, next: next?.id ?? null };
@@ -247,7 +241,7 @@ export function LinkBrowser({
 
   return (
     <>
-      <AddLinkForm onSaved={showAll} />
+      {addArea ?? <AddLinkForm onSaved={showAll} />}
       {links.length === 0 ? (
         // 빈 목록도 목록과 같은 흰 덩어리 안에 안내를 둔다.
         <p className={`${card} text-sub`}>아직 담은 링크가 없어요.</p>
@@ -389,6 +383,7 @@ function LinkItem({
   const isEditingTopic = editing === "topic";
   const isEditingText = editing === "text";
   const editorName = textEditorName(link.canEditTitle);
+  const { markLinkOpened } = useLinkActions();
 
   // '열기'를 남긴다. 기다리지 않고, 기록하지 못해도 페이지는 브라우저가 그대로 연다.
   function markOpened() {
@@ -531,13 +526,4 @@ function StatusText({
     default:
       return null;
   }
-}
-
-// 로그인이 끝났거나(401) 동의가 필요하면(403 no_consent) 새로 고쳐야 한다.
-// 다른 이유의 403은 새로 고쳐도 같으므로 실패로 보여 준다.
-async function needsReload(response: Response): Promise<boolean> {
-  if (response.status === 401) return true;
-  if (response.status !== 403) return false;
-  const body = await response.json().catch(() => null);
-  return body?.error === "no_consent";
 }
