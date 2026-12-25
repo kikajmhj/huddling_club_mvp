@@ -106,8 +106,10 @@ export function CollectMockup() {
           {/* 새로 담은 링크: 맨 위에 들어오고, 본문을 읽기 전에는 제목 자리에 주소가 보인다(S3, S6, S7). */}
           <Item fold={`${styles.open} ${m("collectNew")}`} line="bottom">
             <div className={rowWithAction}>
+              {/* 겹쳐 둔 두 글자 중 긴 쪽이 칸 높이를 정한다. 주소가 두 줄로 넘어가면 제목만 보일 때
+                  빈 줄이 남으므로, 주소는 한 줄로 줄인다(그림이라 실제 화면과 이 점만 다르다). */}
               <Stack>
-                <span className={`${linkTitle} ${m("collectBefore")}`}>{GRID.address}</span>
+                <span className={`${linkTitle} max-w-full truncate ${m("collectBefore")}`}>{GRID.address}</span>
                 <span className={`${linkTitle} ${m("collectAfter")}`}>{GRID.title}</span>
               </Stack>
               <EditBadge />
