@@ -33,6 +33,75 @@
   opacity: 0;
 }
 
+/* 첫 화면. 제목에 없는 단어로 찾아요(WordMockup)
+   0.6초 '월별' → 1.2초 '월별 매출' → 1.5초 결과 줄 '찾는 중…' → 2초 '1개 찾았어요.', 본문에 그 말이 없는 줄이 접힘
+   → 4.6초 처음으로 */
+.wordTyped,
+.wordFound {
+  opacity: 1;
+}
+.wordPlaceholder,
+.wordTypedHalf,
+.wordSearching {
+  opacity: 0;
+}
+.player[data-motion] .wordPlaceholder {
+  animation-name: word-placeholder;
+}
+.player[data-motion] .wordTypedHalf {
+  animation-name: word-typed-half;
+}
+.player[data-motion] .wordTyped {
+  animation-name: word-typed;
+}
+.player[data-motion] .wordLine {
+  animation-name: word-line;
+}
+.player[data-motion] .wordSearching {
+  animation-name: word-searching;
+}
+.player[data-motion] .wordFound {
+  animation-name: word-found;
+}
+.player[data-motion] .wordOther {
+  animation-name: word-other;
+}
+
+@keyframes word-placeholder {
+  0%, 10% { opacity: 1; }
+  12%, 94% { opacity: 0; }
+  98%, 100% { opacity: 1; }
+}
+/* '월별 매출'이 다 보인 뒤에 '월별'을 지워, 겹친 '월별'이 깜빡이지 않게 한다. */
+@keyframes word-typed-half {
+  0%, 10% { opacity: 0; }
+  12%, 24% { opacity: 1; }
+  26%, 100% { opacity: 0; }
+}
+@keyframes word-typed {
+  0%, 22% { opacity: 0; }
+  24%, 92% { opacity: 1; }
+  95%, 100% { opacity: 0; }
+}
+@keyframes word-line {
+  0%, 28% { grid-template-rows: 0fr; opacity: 0; }
+  32%, 92% { grid-template-rows: 1fr; opacity: 1; }
+  98%, 100% { grid-template-rows: 0fr; opacity: 0; }
+}
+@keyframes word-searching {
+  0%, 36% { opacity: 1; }
+  40%, 100% { opacity: 0; }
+}
+@keyframes word-found {
+  0%, 36% { opacity: 0; }
+  40%, 100% { opacity: 1; }
+}
+@keyframes word-other {
+  0%, 38% { grid-template-rows: 1fr; opacity: 1; }
+  44%, 92% { grid-template-rows: 0fr; opacity: 0; }
+  98%, 100% { grid-template-rows: 1fr; opacity: 1; }
+}
+
 /* 1. 링크를 붙여 넣으면 담겨요
    0.5초 주소 붙여 넣음 → 1.2초 '담기' 누름 → '담는 중' → 2초 맨 위에 새 줄(제목 자리에 주소, 나누는 중·처리 중)
    → 3초 제목과 주제·완료로 바뀜 → 4.6초 처음으로 */
@@ -126,108 +195,63 @@
   95%, 100% { opacity: 0; }
 }
 
-/* 2. 기억나는 단어로 좁혀요
-   0.5초 '개발' 누름 → 고른 모양, '찾는 중…' → '2개 찾았어요.', 다른 주제 줄이 접힘
-   → 1.7초 '그리드'를 한 글자씩 씀 → '찾는 중…' → '1개 찾았어요.', 맞지 않는 줄이 접힘 → 4.6초 처음으로 */
-.narrowPicked,
-.narrowLine,
-.narrowTyped,
-.narrowFoundOne {
+/* 2. 정리는 알아서 돼요(TopicMockup)
+   0.5초 '개발' 누름 → 고른 모양, 결과 줄 '찾는 중…' → 1.3초 '2개 찾았어요.', 다른 주제 줄이 접힘 → 4.6초 처음으로 */
+.topicPicked,
+.topicLine,
+.topicFound {
   opacity: 1;
 }
-.narrowPlaceholder,
-.narrowSearching,
-.narrowFoundTwo,
-.narrowSearchingAgain {
+.topicSearching {
   opacity: 0;
 }
-.player[data-motion] .narrowTap {
-  animation-name: narrow-tap;
+.player[data-motion] .topicTap {
+  animation-name: topic-tap;
 }
-.player[data-motion] .narrowPicked {
-  animation-name: narrow-picked;
+.player[data-motion] .topicPicked {
+  animation-name: topic-picked;
 }
-.player[data-motion] .narrowLine {
-  animation-name: narrow-line;
+.player[data-motion] .topicLine {
+  animation-name: topic-line;
 }
-.player[data-motion] .narrowSearching {
-  animation-name: narrow-searching;
+.player[data-motion] .topicSearching {
+  animation-name: topic-searching;
 }
-.player[data-motion] .narrowFoundTwo {
-  animation-name: narrow-found-two;
+.player[data-motion] .topicFound {
+  animation-name: topic-found;
 }
-.player[data-motion] .narrowSearchingAgain {
-  animation-name: narrow-searching-again;
-}
-.player[data-motion] .narrowFoundOne {
-  animation-name: narrow-found-one;
-}
-.player[data-motion] .narrowOtherTopic {
-  animation-name: narrow-other-topic;
-}
-.player[data-motion] .narrowOtherWord {
-  animation-name: narrow-other-word;
-}
-.player[data-motion] .narrowPlaceholder {
-  animation-name: narrow-placeholder;
-}
-.player[data-motion] .narrowTyped {
-  animation-name: narrow-typed;
+.player[data-motion] .topicOther {
+  animation-name: topic-other;
 }
 
-@keyframes narrow-tap {
+@keyframes topic-tap {
   0%, 8% { opacity: 0; scale: 0.6; }
   11% { opacity: 0.15; scale: 1; }
   17%, 100% { opacity: 0; scale: 1.2; }
 }
-@keyframes narrow-picked {
+@keyframes topic-picked {
   0%, 10% { opacity: 0; }
   16%, 92% { opacity: 1; }
   98%, 100% { opacity: 0; }
 }
-@keyframes narrow-line {
+@keyframes topic-line {
   0%, 12% { grid-template-rows: 0fr; opacity: 0; }
   18%, 92% { grid-template-rows: 1fr; opacity: 1; }
   98%, 100% { grid-template-rows: 0fr; opacity: 0; }
 }
-@keyframes narrow-searching {
+@keyframes topic-searching {
   0%, 22% { opacity: 1; }
   26%, 100% { opacity: 0; }
 }
-@keyframes narrow-found-two {
+@keyframes topic-found {
   0%, 22% { opacity: 0; }
-  26%, 48% { opacity: 1; }
-  52%, 100% { opacity: 0; }
+  26%, 92% { opacity: 1; }
+  98%, 100% { opacity: 0; }
 }
-@keyframes narrow-searching-again {
-  0%, 48% { opacity: 0; }
-  52%, 56% { opacity: 1; }
-  60%, 100% { opacity: 0; }
-}
-@keyframes narrow-found-one {
-  0%, 56% { opacity: 0; }
-  60%, 100% { opacity: 1; }
-}
-@keyframes narrow-other-topic {
+@keyframes topic-other {
   0%, 24% { grid-template-rows: 1fr; opacity: 1; }
   30%, 92% { grid-template-rows: 0fr; opacity: 0; }
   98%, 100% { grid-template-rows: 1fr; opacity: 1; }
-}
-@keyframes narrow-other-word {
-  0%, 56% { grid-template-rows: 1fr; opacity: 1; }
-  62%, 92% { grid-template-rows: 0fr; opacity: 0; }
-  98%, 100% { grid-template-rows: 1fr; opacity: 1; }
-}
-@keyframes narrow-placeholder {
-  0%, 32% { opacity: 1; }
-  34%, 94% { opacity: 0; }
-  98%, 100% { opacity: 1; }
-}
-/* 세 글자를 0.2초씩 한 글자씩 보인다(steps). */
-@keyframes narrow-typed {
-  0%, 34% { opacity: 1; clip-path: inset(0 100% 0 0); animation-timing-function: steps(3, end); }
-  46%, 92% { opacity: 1; clip-path: inset(0 0 0 0); }
-  95%, 100% { opacity: 0; clip-path: inset(0 0 0 0); }
 }
 
 /* 3. 찾던 자료를 바로 열어요

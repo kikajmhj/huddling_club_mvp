@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import {
   asButton,
   badge,
@@ -11,12 +11,13 @@ import {
   subText,
 } from "@/app/ui/classes";
 import { FOR_WHOM, NAME, SHARE_DESCRIPTION, WHAT } from "./_landing/copy";
-import { CollectMockup, NarrowMockup, OpenMockup } from "./_landing/mockups";
+import { CollectMockup, OpenMockup, TopicMockup, WordMockup } from "./_landing/mockups";
 import { PlayWhenVisible } from "./_landing/play-when-visible";
 
 // 처음 들어오는 사람을 위한 소개 화면. 로그인하지 않아도 보이고(proxy.ts), 로그인한 사람은 '내 자료'로 간다.
 // 아무것도 입력받지 않는다. '시작하기'는 로그인 화면으로 가는 링크다.
-// 기능 순서는 핵심 흐름(04_prd.md 3장, slices.md) 1 → 2 → 3이다.
+// 첫 화면에서 다른 보관 서비스와 다른 점(제목에 없어도 본문에 있던 단어로 찾음, PRD 지킬 것 3)을 먼저 보여 주고,
+// 그 아래 기능은 핵심 흐름(04_prd.md 3장, slices.md) 1 → 2 → 3 순서다.
 
 // 링크를 공유할 때 보이는 제목·설명. 미리보기 이미지는 같은 폴더의 opengraph-image.png, twitter-image.png다
 // (/drafts/og를 찍어 만든다).
@@ -58,14 +59,14 @@ const FEATURES: Feature[] = [
     Mockup: CollectMockup,
   },
   {
-    id: "narrow",
+    id: "topic",
     who: "자료를 다시 찾는 사람",
-    title: "기억나는 단어로 좁혀요",
+    title: "정리는 알아서 돼요",
     lines: [
-      "담은 링크는 주제별로 알아서 나뉘어요.",
-      "주제를 고르고 떠오르는 단어를 쓰면 돼요.",
+      "담은 링크마다 주제가 알아서 붙어요.",
+      "주제를 누르면 그 주제의 링크만 남아요.",
     ],
-    Mockup: NarrowMockup,
+    Mockup: TopicMockup,
   },
   {
     id: "open",
@@ -80,31 +81,35 @@ const FEATURES: Feature[] = [
 ];
 
 const startButton = `${primaryButton} ${asButton} w-full md:w-auto`;
+// 첫 화면과 기능 카드가 함께 쓰는 틀: PC는 글 왼쪽 · 목업 오른쪽, 폰은 글 위 · 목업 아래.
+const mockupCard = "grid overflow-hidden rounded-2xl border border-line bg-white md:grid-cols-2";
+const mockupCardText = "space-y-3 p-4 md:self-center md:p-6";
 
 export default function LandingPage() {
   return (
     // data-landing: 이 화면만 본문 너비를 넓힌다(app/layout.tsx).
     <main data-landing className="space-y-6 pb-6">
-      <section aria-labelledby="landing-title" className="space-y-3 py-6">
-        <h1 id="landing-title" className={pageTitle}>
-          {NAME}
-        </h1>
-        <p className={sectionTitle}>{FOR_WHOM}</p>
-        <p>{WHAT}</p>
-        <div className="pt-3">
-          <Link href="/login" className={startButton}>
-            시작하기
-          </Link>
+      <section aria-labelledby="landing-title" className={mockupCard}>
+        <div className={mockupCardText}>
+          <h1 id="landing-title" className={pageTitle}>
+            {NAME}
+          </h1>
+          <p className={sectionTitle}>{FOR_WHOM}</p>
+          <p>{WHAT}</p>
+          <div className="pt-3">
+            <Link href="/login" className={startButton}>
+              시작하기
+            </Link>
+          </div>
         </div>
+        <MockupSlot>
+          <WordMockup />
+        </MockupSlot>
       </section>
 
       {FEATURES.map(({ id, who, title, lines, Mockup }) => (
-        <section
-          key={id}
-          aria-labelledby={`feature-${id}`}
-          className="grid overflow-hidden rounded-2xl border border-line bg-white md:grid-cols-2"
-        >
-          <div className="space-y-3 p-4 md:self-center md:p-6">
+        <section key={id} aria-labelledby={`feature-${id}`} className={mockupCard}>
+          <div className={mockupCardText}>
             <p>
               <span className={badge}>{who}</span>
             </p>
@@ -116,12 +121,9 @@ export default function LandingPage() {
               <span className="block">{lines[1]}</span>
             </p>
           </div>
-          {/* 목업은 카드 아래 끝에 붙여, 잘린 아래 1/3이 카드 밖으로 이어지는 것처럼 보인다. */}
-          <div className="flex justify-center px-4 pt-2 md:self-end md:pt-6">
-            <PlayWhenVisible>
-              <Mockup />
-            </PlayWhenVisible>
-          </div>
+          <MockupSlot>
+            <Mockup />
+          </MockupSlot>
         </section>
       ))}
 
@@ -137,5 +139,14 @@ export default function LandingPage() {
         </div>
       </section>
     </main>
+  );
+}
+
+// 목업은 카드 아래 끝에 붙여, 잘린 아래 1/3이 카드 밖으로 이어지는 것처럼 보인다.
+function MockupSlot({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex justify-center px-4 pt-2 md:self-end md:pt-6">
+      <PlayWhenVisible>{children}</PlayWhenVisible>
+    </div>
   );
 }

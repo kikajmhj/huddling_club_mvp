@@ -19,7 +19,7 @@ import {
 import styles from "./landing.module.css";
 import { Phone } from "./phone";
 
-// 소개 화면(/)의 아이폰 목업 세 장. 실제 '내 자료' 화면(app/links)을 같은 클래스로 작게 그린 그림이다.
+// 소개 화면(/)의 아이폰 목업 네 장(첫 화면 하나, 기능 카드 셋). 실제 '내 자료' 화면(app/links)을 같은 클래스로 작게 그린 그림이다.
 // - 그림이라 누를 수 있는 것(button, input, a)과 제목(h1~h6)을 넣지 않는다. 화면 읽기 프로그램은 읽지 않는다.
 // - 예시 링크만 그린다. 실제 자료는 읽지 않는다.
 // - 움직임은 landing.module.css에 있다. 클래스 없이 보이는 모양이 움직임이 끝난 한 장이다.
@@ -51,12 +51,79 @@ const PIVOT: Sample = {
   savedOn: "2026년 12월 21일",
 };
 
-// 머리와 링크 담기 칸의 높이(32 + 24 + 72 + 24). 2·3번 목업은 찾기 칸까지 내린 화면이다.
+// 제목에는 없고 본문에만 있는 단어(PRD 지킬 것 3). 이 말로 찾으면 '피벗 테이블 만드는 법'만 남는다.
+const BODY_WORD = "월별 매출";
+
+// 제목을 눌러 연 새 탭에 보이는 원래 페이지(예시 글). 첫 문단에 BODY_WORD가 있다.
+type Page = { address: string; site: string; title: string; paragraphs: string[] };
+
+const PIVOT_PAGE: Page = {
+  address: "example.com/excel/pivot-table",
+  site: "example.com · 엑셀 노트",
+  title: PIVOT.title,
+  paragraphs: [
+    `${BODY_WORD}을 한눈에 보려면 피벗 테이블을 만들어요.`,
+    "날짜를 행에, 금액을 값에 넣고 날짜를 월 단위로 묶어요.",
+    "지역이나 담당자를 열에 넣으면 나눠서 견줘 볼 수 있어요.",
+  ],
+};
+
+// 머리와 링크 담기 칸의 높이(32 + 24 + 72 + 24). 첫 화면과 2·3번 목업은 찾기 칸까지 내린 화면이다.
 const SCROLLED_PAST_ADD = -152;
 
 // 움직이는 칸: 공통(5초 한 바퀴)과 그 칸의 움직임을 함께 붙인다.
 function m(...names: string[]) {
   return [styles.anim, ...names.map((name) => styles[name])].join(" ");
+}
+
+/** 첫 화면: 제목에 없는 단어로 찾아요. '월별 매출'을 쓰면 본문에 그 말이 있는 '피벗 테이블 만드는 법'만 남는다. */
+export function WordMockup() {
+  return (
+    <Phone>
+      <div style={{ marginTop: SCROLLED_PAST_ADD }} className="space-y-6 p-4">
+        <Header />
+        <AddField />
+        <Field label="찾기">
+          <Box>
+            <Stack>
+              <span className={`text-sub ${m("wordPlaceholder")}`}>기억나는 단어</span>
+              <span className={`justify-self-start ${m("wordTypedHalf")}`}>월별</span>
+              <span className={`justify-self-start ${m("wordTyped")}`}>{BODY_WORD}</span>
+            </Stack>
+          </Box>
+        </Field>
+        <div>
+          <TopicChips />
+          <Fold className={`${styles.open} ${m("wordLine")}`}>
+            <ResultLine>
+              <span className="grid *:[grid-area:1/1]">
+                <span className={m("wordSearching")}>찾는 중…</span>
+                <span className={m("wordFound")}>
+                  <span className={number}>1</span>개 찾았어요.
+                </span>
+              </span>
+            </ResultLine>
+          </Fold>
+          <div className="pt-6">
+            <List>
+              <Item fold={`${styles.shut} ${m("wordOther")}`} line="bottom">
+                <Row link={GRID} />
+              </Item>
+              <Item fold={`${styles.shut} ${m("wordOther")}`} line="bottom">
+                <Row link={JAPCHAE} />
+              </Item>
+              <Item fold={`${styles.shut} ${m("wordOther")}`} line="bottom">
+                <Row link={FORM} />
+              </Item>
+              <Item>
+                <Row link={PIVOT} />
+              </Item>
+            </List>
+          </div>
+        </div>
+      </div>
+    </Phone>
+  );
 }
 
 /** 1. 링크를 붙여 넣으면 담겨요 */
@@ -135,8 +202,8 @@ export function CollectMockup() {
   );
 }
 
-/** 2. 기억나는 단어로 좁혀요 */
-export function NarrowMockup() {
+/** 2. 정리는 알아서 돼요. '개발'을 누르면 그 주제의 링크 2개만 남는다. */
+export function TopicMockup() {
   return (
     <Phone>
       <div style={{ marginTop: SCROLLED_PAST_ADD }} className="space-y-6 p-4">
@@ -144,32 +211,25 @@ export function NarrowMockup() {
         <AddField />
         <Field label="찾기">
           <Box>
-            <Stack>
-              <span className={`text-sub ${m("narrowPlaceholder")}`}>기억나는 단어</span>
-              <span className={`justify-self-start ${m("narrowTyped")}`}>그리드</span>
-            </Stack>
+            <span className="text-sub">기억나는 단어</span>
           </Box>
         </Field>
         <div>
           <div className="flex flex-wrap gap-2">
             <span className="relative grid *:[grid-area:1/1]">
               <TopicChip name="개발" count="2" />
-              <TopicChip name="개발" count="2" picked className={m("narrowPicked")} />
-              <Tap className={m("narrowTap")} />
+              <TopicChip name="개발" count="2" picked className={m("topicPicked")} />
+              <Tap className={m("topicTap")} />
             </span>
             <TopicChip name="요리" count="1" />
             <TopicChip name="엑셀" count="1" />
           </div>
-          <Fold className={`${styles.open} ${m("narrowLine")}`}>
+          <Fold className={`${styles.open} ${m("topicLine")}`}>
             <ResultLine>
               <span className="grid *:[grid-area:1/1]">
-                <span className={m("narrowSearching")}>찾는 중…</span>
-                <span className={m("narrowFoundTwo")}>
+                <span className={m("topicSearching")}>찾는 중…</span>
+                <span className={m("topicFound")}>
                   <span className={number}>2</span>개 찾았어요.
-                </span>
-                <span className={m("narrowSearchingAgain")}>찾는 중…</span>
-                <span className={m("narrowFoundOne")}>
-                  <span className={number}>1</span>개 찾았어요.
                 </span>
               </span>
             </ResultLine>
@@ -179,13 +239,13 @@ export function NarrowMockup() {
               <Item>
                 <Row link={GRID} />
               </Item>
-              <Item fold={`${styles.shut} ${m("narrowOtherTopic")}`} line="top">
+              <Item fold={`${styles.shut} ${m("topicOther")}`} line="top">
                 <Row link={JAPCHAE} />
               </Item>
-              <Item fold={`${styles.shut} ${m("narrowOtherWord")}`} line="top">
+              <Item line="top">
                 <Row link={FORM} />
               </Item>
-              <Item fold={`${styles.shut} ${m("narrowOtherTopic")}`} line="top">
+              <Item fold={`${styles.shut} ${m("topicOther")}`} line="top">
                 <Row link={PIVOT} />
               </Item>
             </List>
@@ -196,7 +256,7 @@ export function NarrowMockup() {
   );
 }
 
-/** 3. 찾던 자료를 바로 열어요 */
+/** 3. 찾던 자료를 바로 열어요. 첫 화면에서 '월별 매출'로 찾은 '피벗 테이블 만드는 법'을 연다. */
 export function OpenMockup() {
   return (
     <Phone>
@@ -205,15 +265,11 @@ export function OpenMockup() {
         <AddField />
         <Field label="찾기">
           <Box>
-            <span>그리드</span>
+            <span>{BODY_WORD}</span>
           </Box>
         </Field>
         <div>
-          <div className="flex flex-wrap gap-2">
-            <TopicChip name="개발" count="2" picked />
-            <TopicChip name="요리" count="1" />
-            <TopicChip name="엑셀" count="1" />
-          </div>
+          <TopicChips />
           <ResultLine>
             <span>
               <span className={number}>1</span>개 찾았어요.
@@ -222,41 +278,35 @@ export function OpenMockup() {
           <div className="pt-6">
             <List>
               <Item>
-                <Row link={GRID} tap={m("openTap")} />
+                <Row link={PIVOT} tap={m("openTap")} />
               </Item>
             </List>
           </div>
         </div>
       </div>
-      <NewTab />
+      <NewTab page={PIVOT_PAGE} />
     </Phone>
   );
 }
 
 // 제목을 누르면 열리는 새 탭: 위에 주소 칸과 탭 개수, 아래에 원래 페이지(예시 글).
-function NewTab() {
+function NewTab({ page }: { page: Page }) {
   return (
     <div className={`absolute inset-0 z-[5] bg-white ${styles.openTab} ${m("openTab")}`}>
       <div className="flex items-center gap-3 border-b border-line px-4 py-3">
         <span className="flex h-11 min-w-0 flex-1 items-center rounded-xl border border-line px-3 text-sm text-sub">
-          <span className="truncate">example.com/css/grid-cards</span>
+          <span className="truncate">{page.address}</span>
         </span>
         <span className="flex size-7 items-center justify-center rounded-lg border border-ink text-sm font-semibold">
           2
         </span>
       </div>
       <div className="space-y-3 p-4">
-        <p className={subText}>example.com · 개발 노트</p>
-        <p className={pageTitle}>{GRID.title}</p>
-        <p>
-          카드를 여러 줄로 늘어놓을 때는 grid-template-columns에 repeat와
-          minmax를 함께 써요.
-        </p>
-        <p>
-          화면이 좁아지면 한 줄에 들어가는 카드 수가 저절로 줄어서, 폰과 PC에서
-          모두 고르게 보여요.
-        </p>
-        <p>카드 사이 간격은 gap 하나로 정해요.</p>
+        <p className={subText}>{page.site}</p>
+        <p className={pageTitle}>{page.title}</p>
+        {page.paragraphs.map((text) => (
+          <p key={text}>{text}</p>
+        ))}
       </div>
     </div>
   );
@@ -320,6 +370,17 @@ function TopicChip({
         {name} <span className={number}>{count}</span>
       </span>
     </span>
+  );
+}
+
+// 고르지 않은 주제 버튼 셋. 개수는 예시 링크 넷(개발 둘, 요리·엑셀 하나씩)과 맞춘다.
+function TopicChips() {
+  return (
+    <div className="flex flex-wrap gap-2">
+      <TopicChip name="개발" count="2" />
+      <TopicChip name="요리" count="1" />
+      <TopicChip name="엑셀" count="1" />
+    </div>
   );
 }
 
