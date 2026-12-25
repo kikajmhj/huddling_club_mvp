@@ -10,6 +10,7 @@ import {
   sectionTitle,
   subText,
 } from "@/app/ui/classes";
+import { Analytics } from "@/app/ui/google-analytics";
 import { FOR_WHOM, NAME, SHARE_DESCRIPTION, WHAT } from "./_landing/copy";
 import { CollectMockup, OpenMockup, TopicMockup, WordMockup } from "./_landing/mockups";
 import { PlayWhenVisible } from "./_landing/play-when-visible";
@@ -87,58 +88,61 @@ const mockupCardText = "space-y-3 p-4 md:self-center md:p-6";
 
 export default function LandingPage() {
   return (
-    // data-landing: 이 화면만 본문 너비를 넓힌다(app/layout.tsx).
-    <main data-landing className="space-y-6 pb-6">
-      <section aria-labelledby="landing-title" className={mockupCard}>
-        <div className={mockupCardText}>
-          <h1 id="landing-title" className={pageTitle}>
-            {NAME}
-          </h1>
-          <p className={sectionTitle}>{FOR_WHOM}</p>
-          <p>{WHAT}</p>
+    <>
+      {/* data-landing: 이 화면만 본문 너비를 넓힌다(app/layout.tsx). */}
+      <main data-landing className="space-y-6 pb-6">
+        <section aria-labelledby="landing-title" className={mockupCard}>
+          <div className={mockupCardText}>
+            <h1 id="landing-title" className={pageTitle}>
+              {NAME}
+            </h1>
+            <p className={sectionTitle}>{FOR_WHOM}</p>
+            <p>{WHAT}</p>
+            <div className="pt-3">
+              <Link href="/login" className={startButton}>
+                시작하기
+              </Link>
+            </div>
+          </div>
+          <MockupSlot>
+            <WordMockup />
+          </MockupSlot>
+        </section>
+
+        {FEATURES.map(({ id, who, title, lines, Mockup }) => (
+          <section key={id} aria-labelledby={`feature-${id}`} className={mockupCard}>
+            <div className={mockupCardText}>
+              <p>
+                <span className={badge}>{who}</span>
+              </p>
+              <h2 id={`feature-${id}`} className={sectionTitle}>
+                {title}
+              </h2>
+              <p>
+                <span className="block">{lines[0]}</span>
+                <span className="block">{lines[1]}</span>
+              </p>
+            </div>
+            <MockupSlot>
+              <Mockup />
+            </MockupSlot>
+          </section>
+        ))}
+
+        <section aria-labelledby="landing-start" className={`${card} space-y-3 md:p-6`}>
+          <h2 id="landing-start" className={sectionTitle}>
+            모아 둔 링크, 이제 다시 찾아요
+          </h2>
+          <p className={subText}>이메일이나 Google 계정으로 로그인하면 바로 쓸 수 있어요.</p>
           <div className="pt-3">
             <Link href="/login" className={startButton}>
               시작하기
             </Link>
           </div>
-        </div>
-        <MockupSlot>
-          <WordMockup />
-        </MockupSlot>
-      </section>
-
-      {FEATURES.map(({ id, who, title, lines, Mockup }) => (
-        <section key={id} aria-labelledby={`feature-${id}`} className={mockupCard}>
-          <div className={mockupCardText}>
-            <p>
-              <span className={badge}>{who}</span>
-            </p>
-            <h2 id={`feature-${id}`} className={sectionTitle}>
-              {title}
-            </h2>
-            <p>
-              <span className="block">{lines[0]}</span>
-              <span className="block">{lines[1]}</span>
-            </p>
-          </div>
-          <MockupSlot>
-            <Mockup />
-          </MockupSlot>
         </section>
-      ))}
-
-      <section aria-labelledby="landing-start" className={`${card} space-y-3 md:p-6`}>
-        <h2 id="landing-start" className={sectionTitle}>
-          모아 둔 링크, 이제 다시 찾아요
-        </h2>
-        <p className={subText}>이메일이나 Google 계정으로 로그인하면 바로 쓸 수 있어요.</p>
-        <div className="pt-3">
-          <Link href="/login" className={startButton}>
-            시작하기
-          </Link>
-        </div>
-      </section>
-    </main>
+      </main>
+      <Analytics />
+    </>
   );
 }
 
