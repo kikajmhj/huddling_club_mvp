@@ -2,6 +2,7 @@ import "server-only";
 import { withoutUser } from "./db";
 import {
   clearYoutubeVideo,
+  markClearedYoutubeForRefetch,
   refetchYoutubeLater,
   type RestoredLink,
   saveYoutubeVideo,
@@ -20,12 +21,15 @@ export type RefreshResult = {
   expired: number;
   // 휴지통에 들어간 지 4일이 지나 제목과 설명을 지운 링크 수(S12)
   trashed: number;
+  // 탈퇴한 지 4일이 지나 제목과 설명을 지운 링크 수(S13)
+  withdrawn: number;
 };
 
 type Due = { link_id: string; user_id: string; video_id: string };
 
 // YouTube의 30일 규칙(D20): API로 받은 제목과 설명은 30일이 지나기 전에 다시 받고, 못 받으면 지운다.
-// 7일 규칙(D20): 휴지통에 넣은 링크의 제목과 설명은 7일 안에 지운다. 휴지통의 링크는 다시 받지 않는다.
+// 7일 규칙(D20): 휴지통에 넣은 링크와 탈퇴한 사람의 링크는 제목과 설명을 7일 안에 지운다.
+// 휴지통의 링크와 탈퇴한 사람의 링크는 다시 받지 않는다.
 // 매일 한 번 부른다. 같은 날 두 번 불려도 결과는 같다.
 export async function refreshYoutubeLinks(): Promise<RefreshResult> {
   const due = await withoutUser(
@@ -63,7 +67,11 @@ export async function refreshYoutubeLinks(): Promise<RefreshResult> {
   const [{ trashed }] = await withoutUser(
     (sql) => sql<{ trashed: number }[]>`select clear_trashed_youtube_data() as trashed`,
   );
-  return { refreshed, gone, expired, trashed };
+  const [{ withdrawn }] = await withoutUser(
+    (sql) =>
+      sql<{ withdrawn: number }[]>`select clear_withdrawn_youtube_data() as withdrawn`,
+  );
+  return { refreshed, gone, expired, trashed, withdrawn };
 }
 
 // 휴지통에서 되살린 YouTube 링크는 제목과 설명을 다시 받는다(S12, D20).
@@ -99,6 +107,20 @@ export async function refetchRestoredYoutube(
       console.error("되살린 YouTube 정보를 저장하지 못함:", errorCode(cause));
     }
   }
+}
+
+// 되살린 계정(S13)의 YouTube 링크 가운데 탈퇴한 동안 제목과 설명을 지운 것을 다시 받는다(D20).
+// 목록 맨 위의 한 묶음은 바로 받고, 나머지는 다음 매일 작업이 받는다.
+// 받지 못해도 되살리기는 끝난 것이므로 오류를 던지지 않는다.
+export async function refetchClearedYoutube(userId: string): Promise<void> {
+  let cleared: RestoredLink[];
+  try {
+    cleared = await markClearedYoutubeForRefetch(userId);
+  } catch (cause) {
+    console.error("되살린 계정의 YouTube 링크를 표시하지 못함:", errorCode(cause));
+    return;
+  }
+  await refetchRestoredYoutube(userId, cleared.slice(0, VIDEOS_PER_REQUEST));
 }
 
 function errorCode(cause: unknown): unknown {

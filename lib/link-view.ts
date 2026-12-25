@@ -61,6 +61,11 @@ const DATE_FORMAT = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "Asia/Seoul",
 });
 
+// 화면에 보이는 날짜(예: 2026년 12월 25일)
+export function formatDate(date: Date): string {
+  return DATE_FORMAT.format(date);
+}
+
 export function toLinkView(link: SavedLink): LinkView {
   return {
     id: link.id,

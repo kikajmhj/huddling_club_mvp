@@ -65,6 +65,22 @@ export async function signOutThisBrowser(
   if (!error) return;
 
   // Supabase에 닿지 못해도 이 브라우저의 로그인 쿠키는 반드시 지운다.
+  await deleteSessionCookies();
+}
+
+// 모든 기기에서 로그아웃한다(S13 탈퇴). 다른 기기의 로그인은 다시 갱신되지 않는다.
+// 다른 기기가 이미 받은 토큰은 만료될 때까지 남지만, lib/auth.ts가 탈퇴하기 전의 로그인을 막는다.
+export async function signOutEverywhere(
+  supabase: SupabaseClient,
+): Promise<void> {
+  const { error } = await supabase.auth.signOut({ scope: "global" });
+  if (!error) return;
+
+  console.error("모든 기기에서 로그아웃하지 못함:", error.code ?? error.name);
+  await deleteSessionCookies();
+}
+
+async function deleteSessionCookies(): Promise<void> {
   const cookieStore = await cookies();
   for (const { name } of cookieStore.getAll()) {
     if (name.startsWith("sb-")) cookieStore.delete(name);

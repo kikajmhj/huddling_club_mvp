@@ -495,3 +495,23 @@ export async function refetchYoutubeLater(
     `,
   );
 }
+
+// 탈퇴한 동안 매일 작업이 제목과 설명을 지운 YouTube 링크(S13, D20)를
+// 다음 매일 작업에서 다시 받게 표시하고, 목록의 맨 위부터 돌려준다.
+// 휴지통의 링크는 빼고, 휴지통에서 되살릴 때 받는다(S12).
+export async function markClearedYoutubeForRefetch(
+  userId: string,
+): Promise<RestoredLink[]> {
+  return withUser(
+    userId,
+    (sql) => sql<RestoredLink[]>`
+      with cleared as (
+        update links set youtube_fetched_at = now() - interval '26 days'
+        where user_id = ${userId} and deleted_at is null
+          and youtube_video_id is not null and body is null
+        returning id, url, last_saved_at
+      )
+      select id, url from cleared order by last_saved_at desc
+    `,
+  );
+}

@@ -2,9 +2,14 @@
 
 import { refresh } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
-import { requireConsentedUser } from "@/lib/auth";
+import { requireConsentedUser, requireUser } from "@/lib/auth";
 import { restoreLink } from "@/lib/links";
-import { createSupabaseClient, signOutThisBrowser } from "@/lib/supabase";
+import {
+  createSupabaseClient,
+  signOutEverywhere,
+  signOutThisBrowser,
+} from "@/lib/supabase";
+import { markWithdrawn } from "@/lib/users";
 import { refetchRestoredYoutube } from "@/lib/youtube-refresh";
 
 // 링크 번호 모양. 이 모양이 아니면 DB에 묻지 않는다.
@@ -13,6 +18,28 @@ const LINK_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export async function logOut(): Promise<void> {
   await signOutThisBrowser(await createSupabaseClient());
   redirect("/login");
+}
+
+export type WithdrawResult = { status: "failed" };
+
+// 탈퇴한다(S13). 탈퇴한 때를 남기고 모든 기기에서 로그아웃시킨 뒤 로그인 화면으로 보낸다.
+// 링크와 주제는 지우지 않는다. 30일 안에 같은 이메일로 로그인하면 되살릴 수 있다(D13).
+// 누구의 계정인지는 로그인 정보에서만 읽는다.
+export async function withdraw(): Promise<WithdrawResult> {
+  try {
+    const user = await requireUser();
+    await markWithdrawn(user.id);
+    await signOutEverywhere(await createSupabaseClient());
+  } catch (cause) {
+    // 로그인 화면이나 되살리기 화면으로 보내는 것은 오류가 아니다.
+    unstable_rethrow(cause);
+    // 오류 내용에는 접속 정보가 섞일 수 있어 오류 번호만 남긴다.
+    const errorCode =
+      cause instanceof Error && "code" in cause ? cause.code : "알 수 없음";
+    console.error("탈퇴하지 못함:", errorCode);
+    return { status: "failed" };
+  }
+  redirect("/login?withdrawn=1");
 }
 
 export type RestoreResult = {

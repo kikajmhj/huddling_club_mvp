@@ -1,17 +1,10 @@
 import Link from "next/link";
-import {
-  card,
-  pageTitle,
-  secondaryButton,
-  sectionTitle,
-  subText,
-  textLink,
-} from "@/app/ui/classes";
+import { card, pageTitle, sectionTitle, subText, textLink } from "@/app/ui/classes";
 import { YoutubeTerms } from "@/app/ui/youtube-terms";
 import { requireUser } from "@/lib/auth";
 import { toTrashView } from "@/lib/link-view";
 import { listTrash } from "@/lib/links";
-import { logOut } from "./actions";
+import { AccountActions } from "./account-actions";
 import { TrashList } from "./trash-list";
 
 const TRASH_HEADING = "trash-heading";
@@ -37,11 +30,7 @@ export default async function SettingsPage() {
         />
       </section>
       <YoutubeTerms className={card} />
-      <form action={logOut}>
-        <button type="submit" className={secondaryButton}>
-          로그아웃
-        </button>
-      </form>
+      <AccountActions />
       <Link href="/links" className={`inline-block text-sm ${textLink}`}>
         내 자료
       </Link>
