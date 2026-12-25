@@ -1,12 +1,17 @@
 import "server-only";
 import { displayUrl } from "./link-url";
 import { type LinkStatus, type SavedLink, UNSORTED } from "./links";
+import { youtubeVideoId } from "./youtube";
 
 // 화면에 보내는 링크 한 줄. 첫 화면과 찾기 결과가 같은 모양을 쓴다.
 // 본문과 사용자 번호는 넣지 않는다.
 export type LinkView = {
   id: string;
   title: string;
+  // 한 줄 메모. 적지 않았으면 null(S9). 본인 화면에만 보낸다.
+  memo: string | null;
+  // 제목을 고칠 수 있는지. YouTube 링크는 YouTube에 있는 그대로 보여 주므로 false다(D20).
+  canEditTitle: boolean;
   // 제목을 누르면 여는 원래 주소. DB가 http:// 또는 https://로 시작하는 주소만 받는다.
   url: string;
   // 원래 주소를 읽기 쉽게 바꾼 것
@@ -49,6 +54,8 @@ export function toLinkView(link: SavedLink): LinkView {
   return {
     id: link.id,
     title: link.title,
+    memo: link.memo,
+    canEditTitle: youtubeVideoId(link.url) === null,
     url: link.url,
     address: displayUrl(link.url),
     topicId: link.topicId,

@@ -5,7 +5,13 @@ import { unstable_rethrow } from "next/navigation";
 import { after } from "next/server";
 import { findUser, requireConsentedUser } from "@/lib/auth";
 import { parseLinkUrl } from "@/lib/link-url";
-import { recordLinkOpen, recordSearchStart, savePastedLink } from "@/lib/links";
+import { checkLinkText, type LinkTextProblem } from "@/lib/link-text";
+import {
+  recordLinkOpen,
+  recordSearchStart,
+  saveLinkText,
+  savePastedLink,
+} from "@/lib/links";
 import { readLink } from "@/lib/read-link";
 import { checkTopicName, type TopicNameProblem } from "@/lib/topic-name";
 import { setUserTopic } from "@/lib/topics";
@@ -97,6 +103,53 @@ export async function changeTopic(
     const errorCode =
       cause instanceof Error && "code" in cause ? cause.code : "알 수 없음";
     console.error("주제를 바꾸지 못함:", errorCode);
+    return { status: "failed" };
+  }
+}
+
+// 이보다 긴 글은 확인하지 않고 거절한다. 화면의 입력칸은 제목 300자, 메모 200자까지만 받는다.
+const MAX_TEXT_INPUT_LENGTH = 2_000;
+
+export type SaveLinkTextResult =
+  // saved: 저장했다. not_found: 내 링크가 아니거나 없다. failed: 저장하지 못했다.
+  | { status: "saved" | "not_found" | "failed" }
+  // 제목이 비었거나, 제목이나 메모가 너무 길다.
+  | { status: "invalid"; problem: LinkTextProblem };
+
+// 링크의 제목과 메모를 저장한다(S9). title은 고쳤을 때만 보내고, 고치지 않았으면 null이다.
+// 그래서 칸을 연 사이에 본문을 읽어 제목이 바뀌어도, 메모만 고치면 제목은 그대로 남는다.
+// 메모는 AI에 보내지 않는다(D7).
+export async function saveTitleAndMemo(
+  linkId: string,
+  title: string | null,
+  memo: string,
+): Promise<SaveLinkTextResult> {
+  try {
+    const user = await requireConsentedUser();
+    // 서버 동작은 누구나 아무 값으로나 부를 수 있으므로 받은 값을 다시 확인한다.
+    if (
+      typeof linkId !== "string" ||
+      !LINK_ID.test(linkId) ||
+      (title !== null &&
+        (typeof title !== "string" || title.length > MAX_TEXT_INPUT_LENGTH)) ||
+      typeof memo !== "string" ||
+      memo.length > MAX_TEXT_INPUT_LENGTH
+    ) {
+      return { status: "not_found" };
+    }
+    const checked = checkLinkText(title, memo);
+    if (!checked.ok) return { status: "invalid", problem: checked.problem };
+
+    const result = await saveLinkText(user.id, linkId, checked);
+    if (result === "saved") refresh();
+    return { status: result };
+  } catch (cause) {
+    // 로그인하지 않았거나 동의하지 않은 사람을 다른 화면으로 보내는 것은 오류가 아니다.
+    unstable_rethrow(cause);
+    // 제목과 메모는 개인적인 내용일 수 있어 오류 번호만 남긴다.
+    const errorCode =
+      cause instanceof Error && "code" in cause ? cause.code : "알 수 없음";
+    console.error("제목과 메모를 저장하지 못함:", errorCode);
     return { status: "failed" };
   }
 }

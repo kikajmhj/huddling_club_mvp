@@ -19,8 +19,8 @@ import {
   input,
   linkTitle,
   number,
-  row,
   rowList,
+  rowWithAction,
   secondaryButton,
   subText,
   topicButton,
@@ -29,6 +29,7 @@ import {
 import { Toast } from "@/app/ui/toast";
 import { markLinkOpened, markSearchStart } from "./actions";
 import { AddLinkForm } from "./add-link-form";
+import { TextEditor, type TextEditorClose } from "./text-editor";
 import {
   type TopicChoice,
   TopicEditor,
@@ -38,11 +39,18 @@ import {
 // 글자를 쓰다가 이만큼 멈추면 찾는다.
 const TYPING_PAUSE_MS = 300;
 
-// 주제를 바꾼 결과(S8). 바꿀 때마다 새로 만들어 같은 글이어도 다시 보인다.
-type TopicNotice = { done?: string; error?: string };
-const TOPIC_CHANGED: TopicNotice = { done: "주제를 바꿨어요." };
-const TOPIC_FAILED: TopicNotice = {
-  error: "주제를 바꾸지 못했어요. 잠시 뒤에 다시 바꿔 주세요.",
+// 링크 줄 안에서 펼치는 칸. topic: 주제 바꾸기(S8), text: 제목·메모 고치기(S9)
+type EditorKind = "topic" | "text";
+
+// 주제를 바꾸거나 제목·메모를 저장한 결과. 알릴 때마다 새로 만들어 같은 글이어도 다시 보인다.
+type Notice = { done?: string; error?: string };
+const DONE: Record<EditorKind, Notice> = {
+  topic: { done: "주제를 바꿨어요." },
+  text: { done: "저장했어요." },
+};
+const FAILED: Record<EditorKind, Notice> = {
+  topic: { error: "주제를 바꾸지 못했어요. 잠시 뒤에 다시 바꿔 주세요." },
+  text: { error: "저장하지 못했어요. 잠시 뒤에 다시 저장해 주세요." },
 };
 
 // idle: 전체 목록, searching: 찾는 중, found: 결과 있음, empty: 결과 없음, failed: 실패
@@ -66,16 +74,15 @@ export function LinkBrowser({
   const started = useRef(false);
   const request = useRef<AbortController | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  // 주제 바꾸기 칸을 펼친 링크. 한 번에 한 줄만 펼친다(S8).
-  const [editing, setEditing] = useState<string | null>(null);
-  const [topicNotice, setTopicNotice] = useState<TopicNotice | null>(null);
-  // 토스트를 닫았거나 3초가 지난 결과
-  const [closedNotice, setClosedNotice] = useState<TopicNotice | null>(null);
-  const closeTopicNotice = useCallback(
-    () => setClosedNotice(topicNotice),
-    [topicNotice],
+  // 칸을 펼친 링크와 칸의 종류. 화면 전체에서 한 번에 한 칸만 펼친다(S8, S9).
+  const [editing, setEditing] = useState<{ id: string; kind: EditorKind } | null>(
+    null,
   );
-  const showTopicNotice = topicNotice !== null && topicNotice !== closedNotice;
+  const [notice, setNotice] = useState<Notice | null>(null);
+  // 토스트를 닫았거나 3초가 지난 결과
+  const [closedNotice, setClosedNotice] = useState<Notice | null>(null);
+  const closeNotice = useCallback(() => setClosedNotice(notice), [notice]);
+  const showNotice = notice !== null && notice !== closedNotice;
 
   const search = useCallback(
     async (nextQuery: string, nextTopic: string | null) => {
@@ -174,12 +181,20 @@ export function LinkBrowser({
     .filter((item) => item.canPick && item.key !== UNSORTED_TOPIC)
     .map((item) => ({ id: item.key, name: item.label }));
 
-  function finishEditing(reason: TopicEditorClose) {
+  // 같은 칸을 다시 누르면 닫고, 다른 칸을 누르면 앞의 칸을 닫고 연다.
+  function toggleEditor(id: string, kind: EditorKind) {
+    setEditing((current) =>
+      current?.id === id && current.kind === kind ? null : { id, kind },
+    );
+  }
+
+  // changed: 바꾸거나 저장했다.
+  function finishEditing(kind: EditorKind, changed: boolean) {
     setEditing(null);
-    if (reason !== "changed") return;
+    if (!changed) return;
     // 같은 글이어도 다시 보이도록 새로 만든다.
-    setTopicNotice({ ...TOPIC_CHANGED });
-    // 전체 목록은 서버가 새로 그려 보낸다. 좁혀 본 목록은 서버에 다시 물어 바뀐 주제를 보여 준다.
+    setNotice({ ...DONE[kind] });
+    // 전체 목록은 서버가 새로 그려 보낸다. 좁혀 본 목록은 서버에 다시 물어 바뀐 내용을 보여 준다.
     if (isNarrowed) void search(query, topic);
   }
 
@@ -277,19 +292,17 @@ export function LinkBrowser({
                 key={link.id}
                 link={link}
                 choices={choices}
-                isEditing={editing === link.id}
-                onToggleEditor={() =>
-                  setEditing((current) => (current === link.id ? null : link.id))
-                }
+                editing={editing?.id === link.id ? editing.kind : null}
+                onToggleEditor={(kind) => toggleEditor(link.id, kind)}
                 onFinishEditing={finishEditing}
-                onEditFailed={() => setTopicNotice({ ...TOPIC_FAILED })}
+                onEditFailed={(kind) => setNotice({ ...FAILED[kind] })}
               />
             ))}
           </ul>
           <Toast
-            done={showTopicNotice ? topicNotice.done : undefined}
-            error={showTopicNotice ? topicNotice.error : undefined}
-            onClose={closeTopicNotice}
+            done={showNotice ? notice.done : undefined}
+            error={showNotice ? notice.error : undefined}
+            onClose={closeNotice}
           />
         </>
       )}
@@ -297,39 +310,52 @@ export function LinkBrowser({
   );
 }
 
-// 링크 한 줄. 제목 → 주제·상태·담은 날 → 원래 주소 순서로 보인다(한 줄 목록, design.md 5장).
-// 주제 배지를 누르면 줄 아래에 주제 바꾸기 칸이 펼쳐진다(S8).
+// 링크 한 줄. 제목(오른쪽에 '고치기') → 메모 → 주제·상태·담은 날 → 원래 주소 순서로 보인다
+// (한 줄 목록, design.md 5장). 주제 배지를 누르면 주제 바꾸기 칸이(S8), '고치기'를 누르면
+// 제목·메모 고치기 칸이(S9) 줄 아래에 펼쳐진다.
 function LinkItem({
   link,
   choices,
-  isEditing,
+  editing,
   onToggleEditor,
   onFinishEditing,
   onEditFailed,
 }: {
   link: LinkView;
   choices: TopicChoice[];
-  isEditing: boolean;
-  onToggleEditor: () => void;
-  onFinishEditing: (reason: TopicEditorClose) => void;
-  onEditFailed: () => void;
+  editing: EditorKind | null;
+  onToggleEditor: (kind: EditorKind) => void;
+  onFinishEditing: (kind: EditorKind, changed: boolean) => void;
+  onEditFailed: (kind: EditorKind) => void;
 }) {
   const topicBadge = useRef<HTMLButtonElement>(null);
-  const editorId = `topic-editor-${link.id}`;
+  const textBadge = useRef<HTMLButtonElement>(null);
+  const topicEditorId = `topic-editor-${link.id}`;
+  const textEditorId = `text-editor-${link.id}`;
+  const isEditingTopic = editing === "topic";
+  const isEditingText = editing === "text";
+  // YouTube 영상은 제목을 고칠 수 없고 메모만 고친다(D20).
+  const textEditorName = link.canEditTitle ? "제목과 메모 고치기" : "메모 고치기";
 
   // '열기'를 남긴다. 기다리지 않고, 기록하지 못해도 페이지는 브라우저가 그대로 연다.
   function markOpened() {
     markLinkOpened(link.id).catch(() => {});
   }
 
-  // 칸을 닫으면 커서를 주제 배지로 돌려놓는다.
-  function finishEditing(reason: TopicEditorClose) {
+  // 칸을 닫으면 커서를 그 칸을 연 버튼으로 돌려놓는다.
+  function finishTopic(reason: TopicEditorClose) {
     topicBadge.current?.focus();
-    onFinishEditing(reason);
+    onFinishEditing("topic", reason === "changed");
+  }
+
+  function finishText(reason: TextEditorClose) {
+    textBadge.current?.focus();
+    onFinishEditing("text", reason === "saved");
   }
 
   return (
-    <li className={row}>
+    // 제목과 '고치기'만 두 칸으로 나란히 두고, 나머지는 줄 너비를 다 쓴다.
+    <li className={rowWithAction}>
       <p>
         {/* 새 탭에서 원래 페이지를 열고, '내 자료' 화면은 그대로 남긴다.
             noreferrer: 열린 페이지가 이 화면에서 왔다는 것을 알 수 없게 한다. */}
@@ -347,19 +373,38 @@ function LinkItem({
           {link.title}
         </a>
       </p>
-      <p className="flex flex-wrap items-center gap-2">
-        {/* 배지는 그대로 작게 보이고, 누르는 곳만 위아래로 9px씩 넓혀 44px로 맞춘다.
-            넓힌 만큼 바깥 여백을 줄여 줄 높이는 그대로다. */}
+      {/* 배지는 그대로 작게 보이고, 누르는 곳만 위아래로 9px씩 넓혀 44px로 맞춘다.
+          넓힌 만큼 바깥 여백을 줄여 줄 높이는 그대로다. */}
+      <button
+        ref={textBadge}
+        type="button"
+        aria-expanded={isEditingText}
+        aria-controls={isEditingText ? textEditorId : undefined}
+        aria-label={textEditorName}
+        onClick={() => onToggleEditor("text")}
+        className="-my-[9px] shrink-0 py-[9px]"
+      >
+        <span className={`${badge} ${isEditingText ? badgeOpened : badgeOpens}`}>
+          고치기
+        </span>
+      </button>
+      {link.memo && (
+        <p className="col-span-2 text-sm wrap-anywhere">
+          <span className="text-sub">메모 · </span>
+          {link.memo}
+        </p>
+      )}
+      <p className="col-span-2 flex flex-wrap items-center gap-2">
         <button
           ref={topicBadge}
           type="button"
-          aria-expanded={isEditing}
-          aria-controls={isEditing ? editorId : undefined}
+          aria-expanded={isEditingTopic}
+          aria-controls={isEditingTopic ? topicEditorId : undefined}
           aria-label={`주제 바꾸기, 지금 주제: ${link.topicLabel}`}
-          onClick={onToggleEditor}
+          onClick={() => onToggleEditor("topic")}
           className="-my-[9px] max-w-full py-[9px] text-left"
         >
-          <span className={`${badge} ${isEditing ? badgeOpened : badgeOpens}`}>
+          <span className={`${badge} ${isEditingTopic ? badgeOpened : badgeOpens}`}>
             <span className="sr-only">주제: </span>
             {link.topicLabel}
           </span>
@@ -371,18 +416,33 @@ function LinkItem({
         <span className={subText}>{link.savedOn}에 담음</span>
       </p>
       {/* 원래 주소. 길면 한 줄로 줄이고, 누르면 전체가 골라져 바로 복사할 수 있다. */}
-      <p className={`truncate select-all ${subText}`} title={link.address}>
+      <p className={`col-span-2 truncate select-all ${subText}`} title={link.address}>
         {link.address}
       </p>
-      {isEditing && (
-        <TopicEditor
-          id={editorId}
-          linkId={link.id}
-          currentTopicId={link.topicId}
-          choices={choices}
-          onClose={finishEditing}
-          onFail={onEditFailed}
-        />
+      {isEditingTopic && (
+        <div className="col-span-2">
+          <TopicEditor
+            id={topicEditorId}
+            linkId={link.id}
+            currentTopicId={link.topicId}
+            choices={choices}
+            onClose={finishTopic}
+            onFail={() => onEditFailed("topic")}
+          />
+        </div>
+      )}
+      {isEditingText && (
+        <div className="col-span-2">
+          <TextEditor
+            id={textEditorId}
+            linkId={link.id}
+            title={link.title}
+            memo={link.memo}
+            canEditTitle={link.canEditTitle}
+            onClose={finishText}
+            onFail={() => onEditFailed("text")}
+          />
+        </div>
       )}
     </li>
   );

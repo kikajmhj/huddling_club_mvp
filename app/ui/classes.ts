@@ -39,6 +39,10 @@ export const rowList =
   "divide-y divide-line rounded-2xl border border-line bg-white empty:hidden";
 // 한 줄 목록의 한 줄: 안쪽 16px, 안의 줄 사이 8px.
 export const row = "space-y-2 p-4";
+// 첫 줄 오른쪽에 버튼이 붙는 한 줄(S9). 안쪽 여백과 줄 사이는 row와 같고,
+// 첫 줄 뒤의 것은 col-span-2로 줄 너비를 다 쓴다. 왼쪽 칸은 긴 제목이 넘치지 않게 0까지 줄어든다.
+export const rowWithAction =
+  "grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 p-4";
 // 배지. 띄어쓰기 없는 긴 주제 이름(최대 30자)도 폰 너비를 넘지 않게, 넘칠 때만 아무 곳에서나 줄을 바꾼다.
 export const badge =
   "inline-block rounded-lg border border-line px-2 py-0.5 text-sm wrap-anywhere";

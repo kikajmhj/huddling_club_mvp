@@ -3,6 +3,7 @@ import type postgres from "postgres";
 import { withUser } from "./db";
 import type { LinkUrl } from "./link-url";
 import { UNSORTED_TOPIC } from "./search";
+import { youtubeVideoId } from "./youtube";
 
 // 한 사람이 하루(한국 시간)에 새로 담을 수 있는 링크 수(D5). 붙여 넣은 것과 가져온 것을 합쳐 센다.
 export const DAILY_SAVE_LIMIT = 50;
@@ -13,6 +14,8 @@ export type SavedLink = {
   id: string;
   url: string;
   title: string;
+  // 한 줄 메모. 적지 않았으면 null(S9).
+  memo: string | null;
   status: LinkStatus;
   // 주제가 없으면 null. isSorting이 true면 아직 나누는 중이고, false면 '미분류'다.
   topicId: string | null;
@@ -26,7 +29,7 @@ export const UNSORTED = UNSORTED_TOPIC;
 
 // 목록을 좁히는 조건. 둘 다 비어 있으면 전체 목록이다.
 export type LinkFilter = {
-  // 모두 들어 있어야 하는 단어들. 제목, 본문, 주제 이름, 주소에서 찾는다.
+  // 모두 들어 있어야 하는 단어들. 제목, 메모, 본문, 주제 이름, 주소에서 찾는다.
   words: string[];
   // 주제 번호, UNSORTED, 또는 null(주제로 좁히지 않음).
   // 주제 번호는 서버가 형식을 확인한 값만 넣는다. 남의 주제 번호면 아무것도 나오지 않는다.
@@ -75,7 +78,7 @@ export async function clearYoutubeVideo(
 }
 
 // 마지막으로 담은 것부터 보여 준다. 본문은 찾는 데만 쓰고 화면에 보내지 않으므로 고르지 않는다.
-// 단어로 찾을 때는 제목에 단어가 모두 있는 링크를 먼저 보여 준다.
+// 단어로 찾을 때는 단어가 모두 제목이나 메모에 있는 링크를 먼저 보여 준다(D12).
 // 읽거나 나누다가 서버가 멈추면 '처리 중'이나 '나누는 중'으로 남는다.
 // 5분이 넘으면 읽기는 실패로, 주제는 '미분류'로 본다.
 export async function listLinks(
@@ -88,7 +91,7 @@ export async function listLinks(
         and first_saved_at >= now() - interval '5 minutes'
     )`;
 
-    // 단어마다 제목, 본문, 주제 이름, 주소 중 한 곳에 있어야 한다.
+    // 단어마다 제목, 메모, 본문, 주제 이름, 주소 중 한 곳에 있어야 한다.
     // 주소의 한글은 %로 바뀌어 저장되므로, 단어도 같은 모양으로 바꿔 한 번 더 찾는다.
     const hasEveryWord = sql`and`.join(
       words.map((word) => {
@@ -96,6 +99,7 @@ export async function listLinks(
         const inAddress = containsPattern(asInAddress(word));
         return sql`(
           links.title ilike ${text} escape '\\'
+          or links.memo ilike ${text} escape '\\'
           or links.body ilike ${text} escape '\\'
           or topics.name ilike ${text} escape '\\'
           or links.url ilike ${text} escape '\\'
@@ -103,10 +107,15 @@ export async function listLinks(
         )`;
       }),
     );
-    const titleHasEveryWord = sql`and`.join(
-      words.map(
-        (word) => sql`links.title ilike ${containsPattern(word)} escape '\\'`,
-      ),
+    // 단어마다 제목이나 메모에 있으면 먼저 보여 준다. 메모가 없으면 제목만 본다.
+    const titleOrMemoHasEveryWord = sql`and`.join(
+      words.map((word) => {
+        const text = containsPattern(word);
+        return sql`(
+          links.title ilike ${text} escape '\\'
+          or coalesce(links.memo ilike ${text} escape '\\', false)
+        )`;
+      }),
     );
 
     let onlyTopic = sql``;
@@ -117,7 +126,7 @@ export async function listLinks(
     }
 
     return sql<SavedLink[]>`
-      select links.id, url, title, last_saved_at as "lastSavedAt",
+      select links.id, url, title, memo, last_saved_at as "lastSavedAt",
         case
           when status = 'processing' and first_saved_at < now() - interval '5 minutes'
           then 'failed'
@@ -131,7 +140,7 @@ export async function listLinks(
         ${onlyTopic}
         ${words.length > 0 ? sql`and ${hasEveryWord}` : sql``}
       order by
-        ${words.length > 0 ? sql`(${titleHasEveryWord}) desc,` : sql``}
+        ${words.length > 0 ? sql`(${titleOrMemoHasEveryWord}) desc,` : sql``}
         last_saved_at desc
     `;
   });
@@ -334,6 +343,7 @@ async function lockAndCountToday(
   return countSavedToday(sql, userId);
 }
 
+// 사용자가 제목을 고쳤으면(S9) 읽은 제목으로 덮어쓰지 않는다.
 export async function saveReadResult(
   userId: string,
   linkId: string,
@@ -343,8 +353,37 @@ export async function saveReadResult(
     userId,
     (sql) => sql`
       update links
-      set status = ${status}, body = ${body}, title = coalesce(${title}, title)
+      set status = ${status}, body = ${body},
+        title = case when title_edited then title else coalesce(${title}, title) end
       where id = ${linkId} and user_id = ${userId}
     `,
   );
+}
+
+// saved: 저장했다. not_found: 그 사람의 링크가 아니거나 없다.
+export type LinkTextResult = "saved" | "not_found";
+
+// 사용자가 고친 제목과 메모를 저장한다(S9). checkLinkText로 확인한 값이다.
+// title이 null이면 제목은 그대로 둔다. 제목을 바꾸면 '사용자가 고침'으로 표시한다.
+// YouTube 링크의 제목은 YouTube에 있는 그대로 보여 주므로 바꾸지 않고 메모만 저장한다(D20).
+export async function saveLinkText(
+  userId: string,
+  linkId: string,
+  { title, memo }: { title: string | null; memo: string | null },
+): Promise<LinkTextResult> {
+  return withUser(userId, async (sql) => {
+    const [link] = await sql<{ url: string }[]>`
+      select url from links where id = ${linkId} and user_id = ${userId}
+    `;
+    if (!link) return "not_found";
+    const newTitle = youtubeVideoId(link.url) === null ? title : null;
+    await sql`
+      update links
+      set memo = ${memo},
+        title = coalesce(${newTitle}, title),
+        title_edited = title_edited or ${newTitle !== null}
+      where id = ${linkId} and user_id = ${userId}
+    `;
+    return "saved";
+  });
 }

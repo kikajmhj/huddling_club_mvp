@@ -9,7 +9,7 @@ import {
   number,
   pageTitle,
   primaryButton,
-  row,
+  rowWithAction,
   secondaryButton,
   subText,
   textLink,
@@ -105,16 +105,17 @@ export function CollectMockup() {
         <List>
           {/* 새로 담은 링크: 맨 위에 들어오고, 본문을 읽기 전에는 제목 자리에 주소가 보인다(S3, S6, S7). */}
           <Item fold={`${styles.open} ${m("collectNew")}`} line="bottom">
-            <div className={row}>
+            <div className={rowWithAction}>
               <Stack>
                 <span className={`${linkTitle} ${m("collectBefore")}`}>{GRID.address}</span>
                 <span className={`${linkTitle} ${m("collectAfter")}`}>{GRID.title}</span>
               </Stack>
-              <Stack>
+              <EditBadge />
+              <Stack className="col-span-2">
                 <Meta topic="나누는 중" status="처리 중" savedOn={GRID.savedOn} className={m("collectBefore")} />
                 <Meta topic={GRID.topic} status="완료" savedOn={GRID.savedOn} className={m("collectAfter")} />
               </Stack>
-              <p className={`truncate ${subText}`}>{GRID.address}</p>
+              <p className={`col-span-2 truncate ${subText}`}>{GRID.address}</p>
             </div>
           </Item>
           <Item>
@@ -363,15 +364,21 @@ function Fold({ className, children }: { className: string; children: ReactNode 
 
 function Row({ link, tap }: { link: Sample; tap?: string }) {
   return (
-    <div className={row}>
+    <div className={rowWithAction}>
       <p className="relative w-fit">
         <span className={linkTitle}>{link.title}</span>
         {tap && <Tap className={tap} />}
       </p>
-      <Meta topic={link.topic} status="완료" savedOn={link.savedOn} />
-      <p className={`truncate ${subText}`}>{link.address}</p>
+      <EditBadge />
+      <Meta topic={link.topic} status="완료" savedOn={link.savedOn} className="col-span-2" />
+      <p className={`col-span-2 truncate ${subText}`}>{link.address}</p>
     </div>
   );
+}
+
+// 실제 화면처럼 제목 줄 오른쪽에 '고치기 ▾'(제목과 메모 고치기, S9)를 붙인다.
+function EditBadge() {
+  return <span className={`${badge} ${badgeOpens}`}>고치기</span>;
 }
 
 // 주제 배지 · 상태 배지 · 담은 날
@@ -397,8 +404,10 @@ function Meta({
 }
 
 // 같은 자리에 겹쳐 두고 움직임으로 바꾸는 칸
-function Stack({ children }: { children: ReactNode }) {
-  return <span className="grid w-full min-w-0 grid-cols-1 *:[grid-area:1/1]">{children}</span>;
+function Stack({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return (
+    <span className={`grid w-full min-w-0 grid-cols-1 *:[grid-area:1/1] ${className}`}>{children}</span>
+  );
 }
 
 // 누르는 자리 표시: 글자색 원(44px)을 옅게 띄웠다 지운다.
