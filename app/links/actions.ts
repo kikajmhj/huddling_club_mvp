@@ -11,18 +11,28 @@ import {
   recordSearchStart,
   saveLinkText,
   savePastedLink,
+  trashLink,
 } from "@/lib/links";
 import { readLink } from "@/lib/read-link";
 import { checkTopicName, type TopicNameProblem } from "@/lib/topic-name";
 import { setUserTopic } from "@/lib/topics";
 import { hasAiConsent } from "@/lib/users";
+import { refetchRestoredYoutube } from "@/lib/youtube-refresh";
 
 // 링크 번호 모양. 이 모양이 아니면 DB에 묻지 않는다.
 const LINK_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type AddLinkState = {
+  // restored: 휴지통에 있던 링크라 되살려 맨 위로 올렸다(S12).
   // limit: 새 링크인데 오늘 한도(50개)에 닿아 담지 않았다(S5).
-  status: "idle" | "saved" | "already_saved" | "invalid" | "limit" | "failed";
+  status:
+    | "idle"
+    | "saved"
+    | "already_saved"
+    | "restored"
+    | "invalid"
+    | "limit"
+    | "failed";
   // 담지 못했을 때 칸에 다시 채울 글자
   input: string;
 };
@@ -48,6 +58,10 @@ export async function addLink(
     if (result.status === "saved") {
       const { linkId } = result;
       after(() => readLink(user.id, linkId, link.url));
+    }
+    // 되살린 YouTube 링크는 제목을 다시 받은 뒤에 답한다. 그래야 목록에 원래 제목이 보인다.
+    if (result.status === "restored") {
+      await refetchRestoredYoutube(user.id, [result.link]);
     }
   } catch (cause) {
     // 로그인하지 않았거나 동의하지 않은 사람을 다른 화면으로 보내는 것은 오류가 아니다.
@@ -186,5 +200,31 @@ export async function markLinkOpened(linkId: string): Promise<void> {
     const errorCode =
       cause instanceof Error && "code" in cause ? cause.code : "알 수 없음";
     console.error("링크 열기를 기록하지 못함:", errorCode);
+  }
+}
+
+export type TrashLinkResult = {
+  // trashed: 휴지통에 넣었다. not_found: 내 링크가 아니거나 없다. failed: 넣지 못했다.
+  status: "trashed" | "not_found" | "failed";
+};
+
+// 링크를 휴지통에 넣는다(S12). 설정의 휴지통에서 30일 안에 되살릴 수 있어 확인을 묻지 않는다.
+export async function moveToTrash(linkId: string): Promise<TrashLinkResult> {
+  try {
+    const user = await requireConsentedUser();
+    // 서버 동작은 누구나 아무 값으로나 부를 수 있으므로 받은 값을 다시 확인한다.
+    if (typeof linkId !== "string" || !LINK_ID.test(linkId)) {
+      return { status: "not_found" };
+    }
+    const result = await trashLink(user.id, linkId);
+    if (result === "trashed") refresh();
+    return { status: result };
+  } catch (cause) {
+    // 로그인하지 않았거나 동의하지 않은 사람을 다른 화면으로 보내는 것은 오류가 아니다.
+    unstable_rethrow(cause);
+    const errorCode =
+      cause instanceof Error && "code" in cause ? cause.code : "알 수 없음";
+    console.error("링크를 휴지통에 넣지 못함:", errorCode);
+    return { status: "failed" };
   }
 }

@@ -1,9 +1,46 @@
 "use server";
 
-import { redirect } from "next/navigation";
+import { refresh } from "next/cache";
+import { redirect, unstable_rethrow } from "next/navigation";
+import { requireConsentedUser } from "@/lib/auth";
+import { restoreLink } from "@/lib/links";
 import { createSupabaseClient, signOutThisBrowser } from "@/lib/supabase";
+import { refetchRestoredYoutube } from "@/lib/youtube-refresh";
+
+// 링크 번호 모양. 이 모양이 아니면 DB에 묻지 않는다.
+const LINK_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function logOut(): Promise<void> {
   await signOutThisBrowser(await createSupabaseClient());
   redirect("/login");
+}
+
+export type RestoreResult = {
+  // restored: 되살렸다. not_found: 내 링크가 아니거나 없다. failed: 되살리지 못했다.
+  status: "restored" | "not_found" | "failed";
+};
+
+// 휴지통의 링크를 되살린다(S12). 제목, 메모, 주제, 목록의 자리가 그대로 돌아온다.
+// YouTube 링크는 제목과 설명을 다시 받은 뒤에 답한다(D20).
+export async function restoreFromTrash(linkId: string): Promise<RestoreResult> {
+  try {
+    const user = await requireConsentedUser();
+    // 서버 동작은 누구나 아무 값으로나 부를 수 있으므로 받은 값을 다시 확인한다.
+    if (typeof linkId !== "string" || !LINK_ID.test(linkId)) {
+      return { status: "not_found" };
+    }
+    const link = await restoreLink(user.id, linkId);
+    if (!link) return { status: "not_found" };
+    await refetchRestoredYoutube(user.id, [link]);
+    refresh();
+    return { status: "restored" };
+  } catch (cause) {
+    // 로그인하지 않았거나 동의하지 않은 사람을 다른 화면으로 보내는 것은 오류가 아니다.
+    unstable_rethrow(cause);
+    // 오류 내용에는 접속 정보나 주소가 섞일 수 있어 오류 번호만 남긴다.
+    const errorCode =
+      cause instanceof Error && "code" in cause ? cause.code : "알 수 없음";
+    console.error("링크를 되살리지 못함:", errorCode);
+    return { status: "failed" };
+  }
 }

@@ -1,6 +1,6 @@
 import "server-only";
 import { displayUrl } from "./link-url";
-import { type LinkStatus, type SavedLink, UNSORTED } from "./links";
+import { type LinkStatus, type SavedLink, type TrashedLink, UNSORTED } from "./links";
 import { youtubeVideoId } from "./youtube";
 
 // 화면에 보내는 링크 한 줄. 첫 화면과 찾기 결과가 같은 모양을 쓴다.
@@ -23,6 +23,17 @@ export type LinkView = {
   // 본문을 못 읽었으면 true. 상태를 오류 색으로 보인다.
   failed: boolean;
   savedOn: string;
+};
+
+// 설정의 휴지통에 보이는 링크 한 줄(S12). 본문과 사용자 번호, 주소 원문은 넣지 않는다.
+export type TrashView = {
+  id: string;
+  title: string;
+  memo: string | null;
+  // 원래 주소를 읽기 쉽게 바꾼 것
+  address: string;
+  // 완전히 지워지는 날을 알리는 글. 예: 2027년 1월 24일에 완전히 지워져요
+  purgeNote: string;
 };
 
 // 목록 위의 주제 하나. key는 주제 번호, '미분류'는 UNSORTED, '나누는 중'은 SORTING_KEY다.
@@ -63,6 +74,25 @@ export function toLinkView(link: SavedLink): LinkView {
     statusLabel: STATUS_LABELS[link.status],
     failed: link.status === "failed",
     savedOn: DATE_FORMAT.format(link.lastSavedAt),
+  };
+}
+
+// 휴지통에 넣은 지 이만큼 지나면 완전히 지운다(D13). 지우는 일은 S14가 한다.
+const TRASH_DAYS = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function toTrashView(link: TrashedLink, now = new Date()): TrashView {
+  const purgeAt = new Date(link.deletedAt.getTime() + TRASH_DAYS * DAY_MS);
+  return {
+    id: link.id,
+    title: link.title,
+    memo: link.memo,
+    address: displayUrl(link.url),
+    // 날이 지났는데 아직 남아 있으면 다음 매일 작업에서 지워진다.
+    purgeNote:
+      purgeAt <= now
+        ? "곧 완전히 지워져요"
+        : `${DATE_FORMAT.format(purgeAt)}에 완전히 지워져요`,
   };
 }
 

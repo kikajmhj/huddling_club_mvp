@@ -152,7 +152,9 @@ export function ImportFlow({
       }
       if (result.status === "saved") {
         setPicked(new Set());
-        setToast({ done: savedMessage(result.saved, result.alreadySaved) });
+        setToast({
+          done: savedMessage(result.saved, result.alreadySaved, result.restored),
+        });
       } else if (result.status === "over_limit") {
         setToast({ error: overLimitMessage(result.remaining) });
       } else {
@@ -435,10 +437,25 @@ function SaveBar({
   );
 }
 
-function savedMessage(saved: number, alreadySaved: number): string {
-  if (saved === 0) return "이미 모아 둔 링크예요. 목록 맨 위로 올렸어요.";
-  if (alreadySaved === 0) return `${saved}개를 담았어요.`;
-  return `${saved}개를 담았어요. ${alreadySaved}개는 이미 모아 둔 링크라 맨 위로 올렸어요.`;
+// 새로 담은 것, 휴지통에서 되살린 것(S12), 이미 모아 둔 것 순서로 있는 것만 알린다.
+function savedMessage(saved: number, alreadySaved: number, restored: number): string {
+  const parts: string[] = [];
+  if (saved > 0) parts.push(`${saved}개를 담았어요.`);
+  if (restored > 0) {
+    parts.push(
+      saved > 0
+        ? `${restored}개는 휴지통에 있던 링크라 되살렸어요.`
+        : `휴지통에 있던 링크 ${restored}개를 되살렸어요.`,
+    );
+  }
+  if (alreadySaved > 0) {
+    parts.push(
+      parts.length > 0
+        ? `${alreadySaved}개는 이미 모아 둔 링크라 맨 위로 올렸어요.`
+        : "이미 모아 둔 링크예요. 목록 맨 위로 올렸어요.",
+    );
+  }
+  return parts.join(" ");
 }
 
 function overLimitMessage(remaining: number): string {

@@ -7,6 +7,7 @@ import { requireConsentedUser } from "@/lib/auth";
 import { parseLinkUrl } from "@/lib/link-url";
 import { DAILY_SAVE_LIMIT, saveImportedLinks, type ImportLink } from "@/lib/links";
 import { readLinks } from "@/lib/read-link";
+import { refetchRestoredYoutube } from "@/lib/youtube-refresh";
 
 // 본문을 읽어 얻는 제목(lib/page-text.ts)과 같은 길이로 자른다.
 const TITLE_MAX_LENGTH = 300;
@@ -15,7 +16,8 @@ const TITLE_MAX_LENGTH = 300;
 export type PickedVisit = { url: string; title: string };
 
 export type ImportResponse =
-  | { status: "saved"; saved: number; alreadySaved: number }
+  // restored: 휴지통에 있던 링크라 되살린 수(S12)
+  | { status: "saved"; saved: number; alreadySaved: number; restored: number }
   // 새 링크가 오늘 남은 개수보다 많아 하나도 담지 않았다(S5).
   | { status: "over_limit"; remaining: number }
   | { status: "failed" };
@@ -34,10 +36,13 @@ export async function importVisits(picked: PickedVisit[]): Promise<ImportRespons
     } else {
       // 저장을 먼저 끝내고 화면에 답한 뒤에 본문을 읽는다.
       if (result.created.length > 0) after(() => readLinks(user.id, result.created));
+      // 되살린 YouTube 링크는 제목을 다시 받은 뒤에 답한다. 그래야 목록에 원래 제목이 보인다.
+      await refetchRestoredYoutube(user.id, result.restored);
       response = {
         status: "saved",
         saved: result.created.length,
         alreadySaved: result.alreadySaved,
+        restored: result.restored.length,
       };
     }
   } catch (cause) {

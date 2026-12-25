@@ -17,14 +17,30 @@ import {
   MAX_TITLE_LENGTH,
 } from "@/lib/link-text";
 import { tidyLine } from "@/lib/line-text";
-import { type SaveLinkTextResult, saveTitleAndMemo } from "./actions";
+import {
+  moveToTrash,
+  type SaveLinkTextResult,
+  saveTitleAndMemo,
+  type TrashLinkResult,
+} from "./actions";
 
 // 닫는 까닭. saved: 저장했다. unchanged: 고친 것이 없어 그대로 닫았다. cancel: 취소했다.
-export type TextEditorClose = "saved" | "unchanged" | "cancel";
+// trashed: 휴지통에 넣었다(S12).
+export type TextEditorClose = "saved" | "unchanged" | "cancel" | "trashed";
 
-// 링크 한 줄 안에서 펼쳐지는 제목·메모 고치기 칸(S9).
+// 하지 못한 일. save: 제목·메모 저장, trash: 휴지통에 넣기
+export type TextEditorFail = "save" | "trash";
+
+// 칸과 칸을 여는 버튼의 이름. 화면 읽기 프로그램이 칸 안에 '지우기'도 있다는 것을 알게 한다.
+// YouTube 영상은 제목을 고칠 수 없고 메모만 고친다(D20).
+export function textEditorName(canEditTitle: boolean): string {
+  return `${canEditTitle ? "제목과 메모 고치기" : "메모 고치기"}, 지우기`;
+}
+
+// 링크 한 줄 안에서 펼쳐지는 제목·메모 고치기 칸(S9). 맨 아래 오른쪽 끝에서 링크를 지운다(S12).
 // YouTube 링크(canEditTitle이 false)는 제목 칸 대신 안내를 보여 주고 메모만 고친다(D20).
-// 저장하지 못하면 onFail을 부르고 칸은 열어 둔다. 글이 잘못되면 그 칸 바로 아래에 알린다.
+// 저장하거나 지우지 못하면 onFail을 부르고 칸은 열어 둔다. 글이 잘못되면 그 칸 바로 아래에 알린다.
+// 지우면 확인을 묻지 않고 휴지통에 넣는다. 설정의 휴지통에서 30일 안에 되살릴 수 있다(D13).
 export function TextEditor({
   id,
   linkId,
@@ -40,9 +56,11 @@ export function TextEditor({
   memo: string | null;
   canEditTitle: boolean;
   onClose: (reason: TextEditorClose) => void;
-  onFail: () => void;
+  onFail: (what: TextEditorFail) => void;
 }) {
   const [isPending, startTransition] = useTransition();
+  // '지우기'를 눌러 기다리는 중인지. 아니면 '저장'을 기다리는 중이다.
+  const [isTrashing, setIsTrashing] = useState(false);
   // 칸을 연 때의 글. 고쳤는지는 이것과 견준다.
   const [initial] = useState({ title, memo: memo ?? "" });
   const [newTitle, setNewTitle] = useState(initial.title);
@@ -117,7 +135,33 @@ export function TextEditor({
         return;
       }
       focusAfterFail.current = from;
-      onFail();
+      onFail("save");
+    });
+  }
+
+  // 휴지통에 넣는다. 넣으면 줄이 목록에서 사라지므로 칸을 닫는다.
+  function trash() {
+    if (isPending) return;
+    const from =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setIsTrashing(true);
+    startTransition(async () => {
+      let result: TrashLinkResult;
+      try {
+        result = await moveToTrash(linkId);
+      } catch (cause) {
+        // 로그인 화면이나 동의 화면으로 보내는 것은 오류가 아니다.
+        unstable_rethrow(cause);
+        // 인터넷이 끊겨 서버에 닿지 못해도 화면이 오류로 바뀌지 않고 실패로 알린다.
+        result = { status: "failed" };
+      }
+      if (result.status === "trashed") {
+        onClose("trashed");
+        return;
+      }
+      setIsTrashing(false);
+      focusAfterFail.current = from;
+      onFail("trash");
     });
   }
 
@@ -125,7 +169,7 @@ export function TextEditor({
     <div
       id={id}
       role="group"
-      aria-label={canEditTitle ? "제목과 메모 고치기" : "메모 고치기"}
+      aria-label={textEditorName(canEditTitle)}
       onKeyDown={(event) => {
         // Esc로 닫는다. 저장하는 동안에는 닫지 않는다.
         if (event.key === "Escape" && !isPending) {
@@ -195,9 +239,10 @@ export function TextEditor({
             </p>
           )}
         </div>
+        {/* '지우기'는 오른쪽 끝에 떼어 두어 '저장'·'취소'와 잘못 누르지 않게 한다. */}
         <div className="flex flex-wrap gap-2">
           <button type="submit" disabled={isPending} className={secondaryButton}>
-            {isPending ? "저장하는 중" : "저장"}
+            {isPending && !isTrashing ? "저장하는 중" : "저장"}
           </button>
           <button
             type="button"
@@ -206,6 +251,14 @@ export function TextEditor({
             className={secondaryButton}
           >
             취소
+          </button>
+          <button
+            type="button"
+            disabled={isPending}
+            onClick={trash}
+            className={`ml-auto ${secondaryButton}`}
+          >
+            {isTrashing ? "지우는 중" : "지우기"}
           </button>
         </div>
       </form>

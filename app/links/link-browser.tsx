@@ -29,7 +29,12 @@ import {
 import { Toast } from "@/app/ui/toast";
 import { markLinkOpened, markSearchStart } from "./actions";
 import { AddLinkForm } from "./add-link-form";
-import { TextEditor, type TextEditorClose } from "./text-editor";
+import {
+  TextEditor,
+  type TextEditorClose,
+  type TextEditorFail,
+  textEditorName,
+} from "./text-editor";
 import {
   type TopicChoice,
   TopicEditor,
@@ -42,16 +47,26 @@ const TYPING_PAUSE_MS = 300;
 // 링크 줄 안에서 펼치는 칸. topic: 주제 바꾸기(S8), text: 제목·메모 고치기(S9)
 type EditorKind = "topic" | "text";
 
-// 주제를 바꾸거나 제목·메모를 저장한 결과. 알릴 때마다 새로 만들어 같은 글이어도 다시 보인다.
+// 주제를 바꾸거나 제목·메모를 저장하거나 링크를 지운 결과(S8, S9, S12).
+// 알릴 때마다 새로 만들어 같은 글이어도 다시 보인다.
 type Notice = { done?: string; error?: string };
 const DONE: Record<EditorKind, Notice> = {
   topic: { done: "주제를 바꿨어요." },
   text: { done: "저장했어요." },
 };
-const FAILED: Record<EditorKind, Notice> = {
-  topic: { error: "주제를 바꾸지 못했어요. 잠시 뒤에 다시 바꿔 주세요." },
-  text: { error: "저장하지 못했어요. 잠시 뒤에 다시 저장해 주세요." },
+const TRASHED: Notice = {
+  done: "휴지통으로 옮겼어요. 설정에서 30일 안에 되살릴 수 있어요.",
 };
+// 하지 못한 일. topic: 주제 바꾸기, save: 제목·메모 저장, trash: 휴지통에 넣기
+type Failure = "topic" | TextEditorFail;
+const FAILED: Record<Failure, Notice> = {
+  topic: { error: "주제를 바꾸지 못했어요. 잠시 뒤에 다시 바꿔 주세요." },
+  save: { error: "저장하지 못했어요. 잠시 뒤에 다시 저장해 주세요." },
+  trash: { error: "지우지 못했어요. 잠시 뒤에 다시 지워 주세요." },
+};
+
+// 링크 제목의 id. 줄을 지운 뒤 커서를 옆 줄 제목으로 옮길 때 쓴다.
+const linkTitleId = (id: string) => `link-title-${id}`;
 
 // idle: 전체 목록, searching: 찾는 중, found: 결과 있음, empty: 결과 없음, failed: 실패
 type Phase = "idle" | "searching" | "found" | "empty" | "failed";
@@ -83,6 +98,10 @@ export function LinkBrowser({
   const [closedNotice, setClosedNotice] = useState<Notice | null>(null);
   const closeNotice = useCallback(() => setClosedNotice(notice), [notice]);
   const showNotice = notice !== null && notice !== closedNotice;
+  // 방금 지운 링크와, 그 줄이 사라지면 커서를 옮길 줄(S12). 옮길 줄이 없으면 null이다.
+  const focusAfterTrash = useRef<{ gone: string; next: string | null } | null>(null);
+  // 지울 때마다 늘려, 목록이 그대로여도 커서 옮기기를 한 번 더 살핀다.
+  const [trashCount, setTrashCount] = useState(0);
 
   const search = useCallback(
     async (nextQuery: string, nextTopic: string | null) => {
@@ -175,6 +194,20 @@ export function LinkBrowser({
   const isNarrowed = phase !== "idle";
   const shown = isNarrowed ? (results ?? links) : links;
 
+  // 지운 줄이 목록에서 사라지면 커서를 옆 줄의 제목으로 옮긴다. 줄이 하나도 남지 않으면
+  // 찾는 칸으로, 찾는 칸도 없으면(빈 목록) 링크 주소 칸으로 옮긴다.
+  useEffect(() => {
+    const target = focusAfterTrash.current;
+    if (!target || shown.some((link) => link.id === target.gone)) return;
+    focusAfterTrash.current = null;
+    const next = target.next ? document.getElementById(linkTitleId(target.next)) : null;
+    (
+      next ??
+      document.getElementById("search-query") ??
+      document.getElementById("add-link-url")
+    )?.focus();
+  }, [shown, trashCount]);
+
   // 주제 바꾸기 칸에서 고를 수 있는 기존 주제. 위의 주제 버튼과 같은 순서이고,
   // 링크가 하나도 없는 주제는 위 목록처럼 감춘다. '미분류'와 '나누는 중'은 주제가 아니다.
   const choices: TopicChoice[] = topics
@@ -196,6 +229,20 @@ export function LinkBrowser({
     setNotice({ ...DONE[kind] });
     // 전체 목록은 서버가 새로 그려 보낸다. 좁혀 본 목록은 서버에 다시 물어 바뀐 내용을 보여 준다.
     if (isNarrowed) void search(query, topic);
+  }
+
+  // 링크를 휴지통에 넣었다(S12). 전체 목록은 서버가 새로 그려 보내고, 좁혀 본 목록에서는 그 줄만 뺀다.
+  function finishTrash(id: string) {
+    setEditing(null);
+    setNotice({ ...TRASHED });
+    const index = shown.findIndex((link) => link.id === id);
+    const next = shown[index + 1] ?? shown[index - 1];
+    focusAfterTrash.current = { gone: id, next: next?.id ?? null };
+    setTrashCount((count) => count + 1);
+    // 지우는 동안 찾기 결과가 새로 왔을 수 있으므로 지금 결과에서 뺀다.
+    if (isNarrowed) {
+      setResults((current) => current && current.filter((link) => link.id !== id));
+    }
   }
 
   return (
@@ -264,7 +311,11 @@ export function LinkBrowser({
             }
           >
             <p role="status" className={phase === "failed" ? "text-error" : undefined}>
-              <StatusText phase={phase} results={results} />
+              {/* 좁혀 본 목록에서 마지막 줄을 지우면(S12) 결과가 비므로 '결과 없음'으로 보인다. */}
+              <StatusText
+                phase={phase === "found" && results?.length === 0 ? "empty" : phase}
+                results={results}
+              />
             </p>
             {phase === "failed" && (
               <button
@@ -295,7 +346,8 @@ export function LinkBrowser({
                 editing={editing?.id === link.id ? editing.kind : null}
                 onToggleEditor={(kind) => toggleEditor(link.id, kind)}
                 onFinishEditing={finishEditing}
-                onEditFailed={(kind) => setNotice({ ...FAILED[kind] })}
+                onTrashed={() => finishTrash(link.id)}
+                onEditFailed={(failure) => setNotice({ ...FAILED[failure] })}
               />
             ))}
           </ul>
@@ -312,13 +364,14 @@ export function LinkBrowser({
 
 // 링크 한 줄. 제목(오른쪽에 '고치기') → 메모 → 주제·상태·담은 날 → 원래 주소 순서로 보인다
 // (한 줄 목록, design.md 5장). 주제 배지를 누르면 주제 바꾸기 칸이(S8), '고치기'를 누르면
-// 제목·메모 고치기 칸이(S9) 줄 아래에 펼쳐진다.
+// 제목·메모 고치기 칸이(S9) 줄 아래에 펼쳐진다. 링크는 고치기 칸에서 지운다(S12).
 function LinkItem({
   link,
   choices,
   editing,
   onToggleEditor,
   onFinishEditing,
+  onTrashed,
   onEditFailed,
 }: {
   link: LinkView;
@@ -326,7 +379,8 @@ function LinkItem({
   editing: EditorKind | null;
   onToggleEditor: (kind: EditorKind) => void;
   onFinishEditing: (kind: EditorKind, changed: boolean) => void;
-  onEditFailed: (kind: EditorKind) => void;
+  onTrashed: () => void;
+  onEditFailed: (failure: Failure) => void;
 }) {
   const topicBadge = useRef<HTMLButtonElement>(null);
   const textBadge = useRef<HTMLButtonElement>(null);
@@ -334,8 +388,7 @@ function LinkItem({
   const textEditorId = `text-editor-${link.id}`;
   const isEditingTopic = editing === "topic";
   const isEditingText = editing === "text";
-  // YouTube 영상은 제목을 고칠 수 없고 메모만 고친다(D20).
-  const textEditorName = link.canEditTitle ? "제목과 메모 고치기" : "메모 고치기";
+  const editorName = textEditorName(link.canEditTitle);
 
   // '열기'를 남긴다. 기다리지 않고, 기록하지 못해도 페이지는 브라우저가 그대로 연다.
   function markOpened() {
@@ -349,6 +402,11 @@ function LinkItem({
   }
 
   function finishText(reason: TextEditorClose) {
+    // 지웠으면 이 줄이 사라지므로, 커서는 목록이 옆 줄로 옮긴다.
+    if (reason === "trashed") {
+      onTrashed();
+      return;
+    }
     textBadge.current?.focus();
     onFinishEditing("text", reason === "saved");
   }
@@ -360,6 +418,7 @@ function LinkItem({
         {/* 새 탭에서 원래 페이지를 열고, '내 자료' 화면은 그대로 남긴다.
             noreferrer: 열린 페이지가 이 화면에서 왔다는 것을 알 수 없게 한다. */}
         <a
+          id={linkTitleId(link.id)}
           href={link.url}
           target="_blank"
           rel="noopener noreferrer"
@@ -380,7 +439,7 @@ function LinkItem({
         type="button"
         aria-expanded={isEditingText}
         aria-controls={isEditingText ? textEditorId : undefined}
-        aria-label={textEditorName}
+        aria-label={editorName}
         onClick={() => onToggleEditor("text")}
         className="-my-[9px] shrink-0 py-[9px]"
       >
@@ -440,7 +499,7 @@ function LinkItem({
             memo={link.memo}
             canEditTitle={link.canEditTitle}
             onClose={finishText}
-            onFail={() => onEditFailed("text")}
+            onFail={onEditFailed}
           />
         </div>
       )}

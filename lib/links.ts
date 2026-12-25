@@ -78,6 +78,7 @@ export async function clearYoutubeVideo(
 }
 
 // 마지막으로 담은 것부터 보여 준다. 본문은 찾는 데만 쓰고 화면에 보내지 않으므로 고르지 않는다.
+// 휴지통에 있는 링크는 목록에도 찾기에도 나오지 않는다(S12).
 // 단어로 찾을 때는 단어가 모두 제목이나 메모에 있는 링크를 먼저 보여 준다(D12).
 // 읽거나 나누다가 서버가 멈추면 '처리 중'이나 '나누는 중'으로 남는다.
 // 5분이 넘으면 읽기는 실패로, 주제는 '미분류'로 본다.
@@ -137,6 +138,7 @@ export async function listLinks(
         ${isSorting} as "isSorting"
       from links left join topics on topics.id = links.topic_id
       where links.user_id = ${userId}
+        and links.deleted_at is null
         ${onlyTopic}
         ${words.length > 0 ? sql`and ${hasEveryWord}` : sql``}
       order by
@@ -173,7 +175,7 @@ export async function recordSearchStart(userId: string): Promise<void> {
 }
 
 // 목록에서 링크를 연 것을 남긴다(D14). 본인 링크일 때만 한 줄을 넣는다.
-// 남의 링크나 없는 링크의 번호면 아무것도 남기지 않는다. 링크가 있는지는 알려 주지 않는다.
+// 남의 링크나 없는 링크, 휴지통에 있는 링크의 번호면 아무것도 남기지 않는다. 링크가 있는지는 알려 주지 않는다.
 export async function recordLinkOpen(
   userId: string,
   linkId: string,
@@ -185,18 +187,25 @@ export async function recordLinkOpen(
       select ${userId}, 'open', links.id
       from links
       where links.id = ${linkId} and links.user_id = ${userId}
+        and links.deleted_at is null
     `,
   );
 }
 
+// 되살린 링크. YouTube 링크면 제목과 설명을 다시 받는 데 쓴다.
+export type RestoredLink = { id: string; url: string };
+
 export type PasteResult =
   | { status: "saved"; linkId: string }
   | { status: "already_saved" }
+  // 휴지통에 있던 링크라 되살려 맨 위로 올렸다(S12).
+  | { status: "restored"; link: RestoredLink }
   // 새 링크인데 오늘 한도에 닿아 담지 않았다(S5).
   | { status: "limit" };
 
 // 붙여 넣은 링크를 담는다.
 // 이미 담은 링크면 마지막으로 담은 때만 바꿔 맨 위로 올린다. 새로 담는 것이 아니므로 하루 한도와 상관없다.
+// 휴지통에 있던 링크면 새로 만들지 않고 되살린다(S12, D13). 제목, 메모, 주제는 그대로다.
 // 새 링크는 오늘 한도 안에서만 담는다.
 export async function savePastedLink(
   userId: string,
@@ -205,11 +214,22 @@ export async function savePastedLink(
   return withUser(userId, async (sql) => {
     const savedToday = await lockAndCountToday(sql, userId);
 
-    const moved = await sql`
-      update links set last_saved_at = now()
-      where user_id = ${userId} and url_key = ${key}
+    // before는 바꾸기 전의 줄이다. 휴지통에 있었는지 알려고 쓴다.
+    const [moved] = await sql<(RestoredLink & { wasTrashed: boolean })[]>`
+      with before as (
+        select id, deleted_at from links
+        where user_id = ${userId} and url_key = ${key}
+      )
+      update links set last_saved_at = now(), deleted_at = null
+      from before
+      where links.id = before.id
+      returning links.id, links.url, before.deleted_at is not null as "wasTrashed"
     `;
-    if (moved.count > 0) return { status: "already_saved" };
+    if (moved) {
+      return moved.wasTrashed
+        ? { status: "restored", link: { id: moved.id, url: moved.url } }
+        : { status: "already_saved" };
+    }
     if (savedToday >= DAILY_SAVE_LIMIT) return { status: "limit" };
 
     // 제목은 아직 모르므로 주소를 넣어 둔다.
@@ -239,12 +259,14 @@ export type ImportResult =
       created: { id: string; url: string }[];
       // 이미 담은 링크라 맨 위로만 올린 수
       alreadySaved: number;
+      // 휴지통에 있던 링크라 되살려 맨 위로 올린 것(S12)
+      restored: RestoredLink[];
     }
   // 새 링크가 오늘 남은 개수보다 많아 하나도 담지 않았다(S5).
   | { status: "over_limit"; remaining: number };
 
 // 방문 기록에서 고른 링크를 한 번에 담는다(S4). 담은 방법은 '가져오기'다.
-// 이미 담은 링크는 마지막으로 담은 때만 바꾼다(S3과 같은 규칙).
+// 이미 담은 링크는 마지막으로 담은 때만 바꾼다(S3과 같은 규칙). 휴지통에 있던 링크는 되살린다(S12).
 // 새 링크가 오늘 남은 개수보다 많으면 하나도 담지 않는다. 일부만 담으면 어느 것이 빠졌는지 알기 어렵다.
 // links에는 같은 비교용 주소가 두 번 들어 있지 않아야 한다.
 export async function saveImportedLinks(
@@ -255,11 +277,16 @@ export async function saveImportedLinks(
     const savedToday = await lockAndCountToday(sql, userId);
 
     const keys = links.map((link) => link.key);
-    const found = await sql<{ urlKey: string }[]>`
-      select url_key as "urlKey" from links
+    const found = await sql<(RestoredLink & { urlKey: string; trashed: boolean })[]>`
+      select id, url, url_key as "urlKey", deleted_at is not null as trashed
+      from links
       where user_id = ${userId} and url_key in ${sql(keys)}
     `;
     const savedKeys = found.map((row) => row.urlKey);
+    const restored = found
+      .filter((row) => row.trashed)
+      .map(({ id, url }) => ({ id, url }));
+    const alreadySaved = found.length - restored.length;
     const fresh = links.filter((link) => !savedKeys.includes(link.key));
 
     const remaining = Math.max(0, DAILY_SAVE_LIMIT - savedToday);
@@ -267,12 +294,12 @@ export async function saveImportedLinks(
 
     if (savedKeys.length > 0) {
       await sql`
-        update links set last_saved_at = now()
+        update links set last_saved_at = now(), deleted_at = null
         where user_id = ${userId} and url_key in ${sql(savedKeys)}
       `;
     }
     if (fresh.length === 0) {
-      return { status: "saved", created: [], alreadySaved: savedKeys.length };
+      return { status: "saved", created: [], alreadySaved, restored };
     }
 
     const rows = fresh.map((link) => ({
@@ -298,19 +325,22 @@ export async function saveImportedLinks(
     return {
       status: "saved",
       created: [...created],
-      alreadySaved: savedKeys.length,
+      alreadySaved,
+      restored,
     };
   });
 }
 
 // 방문 기록 목록에 '담음'을 붙이고 오늘 담은 개수를 보여 주는 데 쓴다(S5).
 // 비교용 주소만 돌려준다. '담음' 비교는 브라우저 안에서 한다.
+// 휴지통에 있는 링크는 '담음'이 아니다. 골라 담으면 되살린다(S12).
 export async function getImportContext(
   userId: string,
 ): Promise<{ savedKeys: string[]; savedToday: number }> {
   return withUser(userId, async (sql) => {
     const rows = await sql<{ urlKey: string }[]>`
-      select url_key as "urlKey" from links where user_id = ${userId}
+      select url_key as "urlKey" from links
+      where user_id = ${userId} and deleted_at is null
     `;
     return {
       savedKeys: rows.map((row) => row.urlKey),
@@ -360,12 +390,13 @@ export async function saveReadResult(
   );
 }
 
-// saved: 저장했다. not_found: 그 사람의 링크가 아니거나 없다.
+// saved: 저장했다. not_found: 그 사람의 링크가 아니거나 없거나 휴지통에 있다.
 export type LinkTextResult = "saved" | "not_found";
 
 // 사용자가 고친 제목과 메모를 저장한다(S9). checkLinkText로 확인한 값이다.
 // title이 null이면 제목은 그대로 둔다. 제목을 바꾸면 '사용자가 고침'으로 표시한다.
 // YouTube 링크의 제목은 YouTube에 있는 그대로 보여 주므로 바꾸지 않고 메모만 저장한다(D20).
+// 휴지통에 있는 링크는 고치지 않는다(S12).
 export async function saveLinkText(
   userId: string,
   linkId: string,
@@ -373,7 +404,8 @@ export async function saveLinkText(
 ): Promise<LinkTextResult> {
   return withUser(userId, async (sql) => {
     const [link] = await sql<{ url: string }[]>`
-      select url from links where id = ${linkId} and user_id = ${userId}
+      select url from links
+      where id = ${linkId} and user_id = ${userId} and deleted_at is null
     `;
     if (!link) return "not_found";
     const newTitle = youtubeVideoId(link.url) === null ? title : null;
@@ -386,4 +418,80 @@ export async function saveLinkText(
     `;
     return "saved";
   });
+}
+
+// trashed: 휴지통에 넣었다. 이미 들어 있었으면 넣은 때를 그대로 둔다.
+// not_found: 그 사람의 링크가 아니거나 없다.
+export type TrashResult = "trashed" | "not_found";
+
+// 링크를 휴지통에 넣는다(S12). 지운 때를 남길 뿐 제목, 메모, 주제, 본문은 그대로 둔다.
+// 30일 안에 되살릴 수 있다(D13). YouTube에서 받은 제목과 설명은 매일 작업이 4일 뒤에 지운다(D20).
+export async function trashLink(
+  userId: string,
+  linkId: string,
+): Promise<TrashResult> {
+  const moved = await withUser(
+    userId,
+    (sql) => sql`
+      update links set deleted_at = coalesce(deleted_at, now())
+      where id = ${linkId} and user_id = ${userId}
+    `,
+  );
+  return moved.count > 0 ? "trashed" : "not_found";
+}
+
+// 휴지통에서 링크를 되살린다(S12). 지운 때만 비우므로 제목, 메모, 주제, 목록의 자리가 그대로다.
+// 이미 휴지통에 없던 링크도 되살린 것으로 본다(다른 탭에서 먼저 되살린 경우).
+// 그 사람의 링크가 아니거나 없으면 null이다.
+export async function restoreLink(
+  userId: string,
+  linkId: string,
+): Promise<RestoredLink | null> {
+  const [link] = await withUser(
+    userId,
+    (sql) => sql<RestoredLink[]>`
+      update links set deleted_at = null
+      where id = ${linkId} and user_id = ${userId}
+      returning id, url
+    `,
+  );
+  return link ?? null;
+}
+
+export type TrashedLink = {
+  id: string;
+  url: string;
+  title: string;
+  memo: string | null;
+  deletedAt: Date;
+};
+
+// 설정의 휴지통 목록. 마지막으로 지운 것부터 보여 준다.
+export async function listTrash(userId: string): Promise<TrashedLink[]> {
+  return withUser(
+    userId,
+    (sql) => sql<TrashedLink[]>`
+      select id, url, title, memo, deleted_at as "deletedAt"
+      from links
+      where user_id = ${userId} and deleted_at is not null
+      order by deleted_at desc
+    `,
+  );
+}
+
+// 되살린 YouTube 링크의 제목과 설명을 다시 받지 못했을 때 부른다(S12).
+// 휴지통에서 지워진 것(본문이 비어 있음)만 받은 때를 26일 전으로 돌려,
+// 다음 매일 작업이 다시 받게 한다(25일 규칙). 지워지지 않은 것은 30일 규칙이 그대로 지켜지게 두고 손대지 않는다.
+export async function refetchYoutubeLater(
+  userId: string,
+  linkIds: string[],
+): Promise<void> {
+  await withUser(
+    userId,
+    (sql) => sql`
+      update links set youtube_fetched_at = now() - interval '26 days'
+      where user_id = ${userId} and id in ${sql(linkIds)}
+        and youtube_video_id is not null and body is null
+    `,
+  );
 }

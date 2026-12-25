@@ -16,6 +16,7 @@ const INITIAL_STATE: AddLinkState = { status: "idle", input: "" };
 const DONE_MESSAGES: Partial<Record<AddLinkState["status"], string>> = {
   saved: "담았어요.",
   already_saved: "이미 모아 둔 링크예요. 목록 맨 위로 올렸어요.",
+  restored: "휴지통에 있던 링크예요. 되살려서 목록 맨 위로 올렸어요.",
 };
 
 const INVALID_MESSAGE =
@@ -40,7 +41,7 @@ async function submitLink(
   }
 }
 
-// onSaved: 담았거나 이미 담은 링크를 맨 위로 올렸을 때 부른다.
+// onSaved: 담았거나, 이미 담은 링크나 휴지통에 있던 링크를 맨 위로 올렸을 때 부른다.
 // '내 자료' 화면은 이때 찾기를 풀어, 방금 담은 링크가 맨 위에 보이게 한다.
 export function AddLinkForm({ onSaved }: { onSaved?: () => void }) {
   const [state, formAction, isPending] = useActionState(
@@ -52,7 +53,11 @@ export function AddLinkForm({ onSaved }: { onSaved?: () => void }) {
   const closeToast = useCallback(() => setClosed(state), [state]);
 
   useEffect(() => {
-    if (state.status === "saved" || state.status === "already_saved") {
+    if (
+      state.status === "saved" ||
+      state.status === "already_saved" ||
+      state.status === "restored"
+    ) {
       onSaved?.();
     }
   }, [state, onSaved]);

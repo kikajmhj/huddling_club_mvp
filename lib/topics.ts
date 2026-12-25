@@ -15,7 +15,7 @@ export async function listTopicNames(userId: string): Promise<string[]> {
 }
 
 // changed: 주제를 바꿨다. unchanged: 지금 주제와 같아 바꾸지 않았다.
-// not_found: 그 사람의 링크가 아니거나 없다.
+// not_found: 그 사람의 링크가 아니거나 없거나 휴지통에 있다.
 export type UserTopicResult = "changed" | "unchanged" | "not_found";
 
 // 사용자가 고르거나 적은 주제를 링크에 붙이고 '사용자가 정함'으로 표시한다(S8).
@@ -31,9 +31,10 @@ export async function setUserTopic(
     // AI가 주제를 만드는 것(saveAiTopic)과 같은 잠금이라, 같은 이름의 주제가 둘 생기지 않는다.
     await sql`select pg_advisory_xact_lock(hashtextextended(${userId}, 0))`;
 
+    // 휴지통에 있는 링크는 주제를 바꾸지 않는다(S12).
     const [link] = await sql<{ topicId: string | null }[]>`
       select topic_id as "topicId" from links
-      where id = ${linkId} and user_id = ${userId}
+      where id = ${linkId} and user_id = ${userId} and deleted_at is null
     `;
     if (!link) return "not_found";
 
