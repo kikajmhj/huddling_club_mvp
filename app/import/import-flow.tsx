@@ -5,6 +5,7 @@ import {
   type ChangeEvent,
   type ReactNode,
   useCallback,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -12,6 +13,8 @@ import {
 } from "react";
 import {
   badge,
+  badgeOpened,
+  badgeOpens,
   card,
   fieldError,
   fieldLabel,
@@ -23,11 +26,13 @@ import {
   secondaryButton,
   sectionTitle,
   subText,
+  textLink,
 } from "@/app/ui/classes";
 import { Toast } from "@/app/ui/toast";
 import { displayUrl } from "@/lib/link-url";
 import { importVisits, type ImportResponse } from "./actions";
 import { readHistoryFile, VISIT_COUNT, type Visit } from "./history-file";
+import { historyPathFrom } from "./profile-path";
 
 // 화면 순서는 docs/design.md 6장 '방문 기록에서 담기'(시안 A+B)를 따른다.
 // - 파일 고르기 전: 1. 위치 복사 → 2. 파일 고르기 → 3. 고르고 담기(흐리게)를 위에서 아래로 따라간다.
@@ -44,6 +49,10 @@ const FILE_ERRORS = {
   not_history: "방문 기록 파일이 아니에요. 위에서 복사한 위치의 History 파일을 골라 주세요.",
   unreadable: "파일을 읽지 못했어요. 다시 골라 주세요.",
 } as const;
+
+const COPY_FAILED = "복사하지 못했어요. 위치 글자를 눌러 골라 복사해 주세요.";
+const PROFILE_COPIED = "History 파일 위치를 복사했어요. 파일 이름 칸에 붙여 넣고 Enter를 누르세요.";
+const PROFILE_PATH_INVALID = "'프로필 경로' 줄 전체를 붙여 넣어 주세요.";
 
 const SAVE_FAILED = "링크를 담지 못했어요. 잠시 뒤에 다시 담아 주세요.";
 const LIMIT_REACHED = "오늘은 더 담을 수 없어요. 내일 다시 담아 주세요.";
@@ -125,8 +134,22 @@ export function ImportFlow({
       await navigator.clipboard.writeText(path);
       setToast({ done: `${browser} 파일 위치를 복사했어요.` });
     } catch {
-      setToast({ error: "복사하지 못했어요. 위치 글자를 눌러 골라 복사해 주세요." });
+      setToast({ error: COPY_FAILED });
     }
+  }
+
+  // 다른 프로필: 만든 위치를 복사하고 바로 파일 고르기 창을 연다. 사용자는 붙여 넣고 Enter만 누른다.
+  // 복사는 금방 끝나서 파일 고르기 창을 여는 데 필요한 '사용자가 누름' 상태가 그대로 남아 있다.
+  // 복사하지 못하면 창을 열지 않는다(위치 없이 창만 열리면 찾을 수 없다).
+  async function copyAndChoose(path: string) {
+    try {
+      await navigator.clipboard.writeText(path);
+    } catch {
+      setToast({ error: COPY_FAILED });
+      return;
+    }
+    setToast({ done: PROFILE_COPIED });
+    chooseFile();
   }
 
   function togglePick(key: string) {
@@ -173,6 +196,7 @@ export function ImportFlow({
           error={file.phase === "before" ? file.error : null}
           onChoose={chooseFile}
           onCopy={copyPath}
+          onCopyAndChoose={copyAndChoose}
         />
       ) : (
         <>
@@ -185,10 +209,7 @@ export function ImportFlow({
                 다른 파일 고르기
               </button>
             </div>
-            <p className={subText}>
-              다른 프로필도 쓰면 <VersionPages /> &apos;프로필 경로&apos;에 나온 폴더의 History
-              파일을 &apos;다른 파일 고르기&apos;로 고르세요.
-            </p>
+            <OtherProfileToggle onCopyAndChoose={copyAndChoose} />
           </div>
 
           <section aria-labelledby="import-step-3" className="space-y-3">
@@ -271,11 +292,13 @@ function BeforeFile({
   error,
   onChoose,
   onCopy,
+  onCopyAndChoose,
 }: {
   reading: boolean;
   error: keyof typeof FILE_ERRORS | null;
   onChoose: () => void;
   onCopy: (browser: string, path: string) => void;
+  onCopyAndChoose: (path: string) => void;
 }) {
   return (
     <>
@@ -285,8 +308,7 @@ function BeforeFile({
         </h2>
         <p className={subText}>
           쓰는 브라우저의 위치를 복사해 두세요. 다음 단계의 파일 고르기 창에서 &apos;파일 이름&apos;
-          칸에 붙여 넣고 Enter를 누르면 바로 열려요. 파일이 없다고 나오면 <VersionPages />{" "}
-          &apos;프로필 경로&apos;에 나온 폴더의 History 파일을 고르세요.
+          칸에 붙여 넣고 Enter를 누르면 바로 열려요.
         </p>
         <ul aria-label="방문 기록 파일 위치" className={rowList}>
           {HISTORY_PATHS.map(({ browser, path }) => (
@@ -305,6 +327,10 @@ function BeforeFile({
               <p className={`select-all wrap-anywhere ${subText}`}>{path}</p>
             </li>
           ))}
+          <li className={row}>
+            <p className="font-semibold">다른 프로필</p>
+            <OtherProfilePath disabled={reading} onCopyAndChoose={onCopyAndChoose} />
+          </li>
         </ul>
       </section>
 
@@ -444,13 +470,99 @@ function SaveBar({
   );
 }
 
-// 지금 쓰는 프로필 폴더를 알려 주는 브라우저 안 주소(D1-1). 프로필이 여러 개면 두 번째부터
-// 'Profile 1', 'Profile 2' 폴더를 쓴다. 웹 페이지는 이 주소를 열 수 없어서, 한 번 누르면 전체가 골라지게만 한다.
-function VersionPages() {
+// 다른 프로필(D1-1): 브라우저의 '프로필 경로'를 붙여 넣으면 끝에 History를 붙인 위치를 보여 주고,
+// '복사하고 파일 고르기'로 복사와 파일 고르기 창 열기를 한 번에 한다.
+// 경로에는 PC 사용자 이름이 들어 있어서 이 화면 안에서만 쓰고 서버로 보내지 않는다.
+// chrome://version은 웹 페이지가 열 수 없어서, 한 번 누르면 전체가 골라지게만 한다.
+function OtherProfilePath({
+  disabled = false,
+  onCopyAndChoose,
+}: {
+  disabled?: boolean;
+  onCopyAndChoose: (path: string) => void;
+}) {
+  const id = useId();
+  const field = useRef<HTMLInputElement>(null);
+  const [pasted, setPasted] = useState("");
+  const [invalid, setInvalid] = useState(false);
+  const path = historyPathFrom(pasted);
+
+  function copyAndChoose() {
+    if (!path) {
+      setInvalid(true);
+      field.current?.focus();
+      return;
+    }
+    onCopyAndChoose(path);
+  }
+
   return (
     <>
-      주소창에 <span className="select-all font-semibold">chrome://version</span>(Edge는{" "}
-      <span className="select-all font-semibold">edge://version</span>)을 입력해
+      <p className={subText}>
+        주소창에 <span className="select-all font-semibold">chrome://version</span>(Edge는{" "}
+        <span className="select-all font-semibold">edge://version</span>)을 입력해
+        &apos;프로필 경로&apos;를 복사해 붙여 넣으세요.
+      </p>
+      <label htmlFor={`${id}-path`} className={fieldLabel}>
+        프로필 경로
+      </label>
+      <input
+        ref={field}
+        id={`${id}-path`}
+        type="text"
+        value={pasted}
+        onChange={(event) => {
+          setPasted(event.target.value);
+          setInvalid(false);
+        }}
+        placeholder="예: …\User Data\Profile 1"
+        autoComplete="off"
+        spellCheck={false}
+        aria-invalid={invalid}
+        aria-describedby={invalid ? `${id}-error` : undefined}
+        className={input}
+      />
+      {invalid && (
+        <p id={`${id}-error`} role="alert" className={fieldError}>
+          {PROFILE_PATH_INVALID}
+        </p>
+      )}
+      {path && <p className={`select-all wrap-anywhere ${subText}`}>{path}</p>}
+      <button
+        type="button"
+        onClick={copyAndChoose}
+        disabled={disabled}
+        className={secondaryButton}
+      >
+        복사하고 파일 고르기
+      </button>
+    </>
+  );
+}
+
+// 목록 화면: 먼저 Default로 담아 본 뒤, 다른 프로필의 기록도 담으려는 사람에게 같은 칸을 펼쳐 준다.
+function OtherProfileToggle({ onCopyAndChoose }: { onCopyAndChoose: (path: string) => void }) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <p className={subText}>
+        다른 프로필도 쓰면{" "}
+        <button
+          type="button"
+          onClick={() => setOpen((before) => !before)}
+          aria-expanded={open}
+          aria-controls={`${id}-box`}
+          className={`inline-flex min-h-11 items-center text-ink ${textLink} ${open ? badgeOpened : badgeOpens}`}
+        >
+          프로필 경로로 위치 만들기
+        </button>
+      </p>
+      {open && (
+        <div id={`${id}-box`} className={`${card} space-y-2`}>
+          <OtherProfilePath onCopyAndChoose={onCopyAndChoose} />
+        </div>
+      )}
     </>
   );
 }
