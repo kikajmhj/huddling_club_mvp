@@ -176,13 +176,19 @@ export function ImportFlow({
         />
       ) : (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className={`wrap-anywhere ${subText}`}>
-              {file.fileName} · 최근 방문 <span className={number}>{visits.length}</span>개
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className={`wrap-anywhere ${subText}`}>
+                {file.fileName} · 최근 방문 <span className={number}>{visits.length}</span>개
+              </p>
+              <button type="button" onClick={chooseFile} className={secondaryButton}>
+                다른 파일 고르기
+              </button>
+            </div>
+            <p className={subText}>
+              다른 프로필도 쓰면 <VersionPages /> &apos;프로필 경로&apos;에 나온 폴더의 History
+              파일을 &apos;다른 파일 고르기&apos;로 고르세요.
             </p>
-            <button type="button" onClick={chooseFile} className={secondaryButton}>
-              다른 파일 고르기
-            </button>
           </div>
 
           <section aria-labelledby="import-step-3" className="space-y-3">
@@ -279,7 +285,8 @@ function BeforeFile({
         </h2>
         <p className={subText}>
           쓰는 브라우저의 위치를 복사해 두세요. 다음 단계의 파일 고르기 창에서 &apos;파일 이름&apos;
-          칸에 붙여 넣고 Enter를 누르면 바로 열려요.
+          칸에 붙여 넣고 Enter를 누르면 바로 열려요. 파일이 없다고 나오면 <VersionPages />{" "}
+          &apos;프로필 경로&apos;에 나온 폴더의 History 파일을 고르세요.
         </p>
         <ul aria-label="방문 기록 파일 위치" className={rowList}>
           {HISTORY_PATHS.map(({ browser, path }) => (
@@ -434,6 +441,17 @@ function SaveBar({
         </button>
       </div>
     </div>
+  );
+}
+
+// 지금 쓰는 프로필 폴더를 알려 주는 브라우저 안 주소(D1-1). 프로필이 여러 개면 두 번째부터
+// 'Profile 1', 'Profile 2' 폴더를 쓴다. 웹 페이지는 이 주소를 열 수 없어서, 한 번 누르면 전체가 골라지게만 한다.
+function VersionPages() {
+  return (
+    <>
+      주소창에 <span className="select-all font-semibold">chrome://version</span>(Edge는{" "}
+      <span className="select-all font-semibold">edge://version</span>)을 입력해
+    </>
   );
 }
 
